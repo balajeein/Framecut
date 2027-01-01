@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["esnext", "webworker"],
+    "jsx": "preserve",
+    "plugins": []
+  },
+  "include": ["workers/**/*.ts", "types/**/*.ts", "engine/**/*.ts", "lib/**/*.ts"],
+  "exclude": ["node_modules", "lib/download.ts", "lib/extraction-pipeline.ts", "lib/ffmpeg.ts"]
+}
