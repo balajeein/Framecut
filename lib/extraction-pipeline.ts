@@ -137,7 +137,7 @@ class ZipWorkerClient {
       this.pendingReject?.(
         new FramecutEngineError(
           "WORKER_CRASH",
-          "The ZIP packaging worker encountered an unexpected error.",
+          "Couldn't create your ZIP file. Try again.",
           event.message,
         ),
       );
@@ -183,7 +183,7 @@ class ZipWorkerClient {
   async finalize(): Promise<ExtractionArchiveResult> {
     const response = await this.send({ type: "finalize" });
     if (response.type !== "completed") {
-      throw new FramecutEngineError("ZIP_ERROR", "ZIP worker did not complete properly.");
+      throw new FramecutEngineError("ZIP_ERROR", "Couldn't create your ZIP file. Try again.");
     }
     return {
       archiveFileName: response.archiveFileName,
@@ -197,7 +197,7 @@ class ZipWorkerClient {
 
   terminate(): void {
     if (this.pendingReject) {
-      this.pendingReject(new FramecutEngineError("CANCELLED", "ZIP packaging cancelled."));
+      this.pendingReject(new FramecutEngineError("CANCELLED", "Frame extraction stopped."));
       this.clearPending();
     }
     this.worker.terminate();
@@ -230,7 +230,7 @@ export async function probeVideoFileWithFFmpeg(
     stage: "loading-engine",
     percent: null,
     processedFrames: 0,
-    message: "Initializing video engine...",
+    message: "Getting things ready...",
   });
 
   const ffmpeg = await getFFmpegInstance({}, signal);
@@ -241,7 +241,7 @@ export async function probeVideoFileWithFFmpeg(
       stage: "probing",
       percent: null,
       processedFrames: 0,
-      message: "Analyzing video metadata...",
+      message: "Reading your video...",
     });
 
     const metadata = await probeVideo(ffmpeg, mounted.inputPath, file, signal);
@@ -301,14 +301,14 @@ export async function runExtractionPipeline(
 
   try {
     if (signal.aborted) {
-      throw new FramecutEngineError("CANCELLED", "Extraction cancelled.");
+      throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
     }
 
     onProgress({
       stage: "loading-engine",
       percent: null,
       processedFrames: 0,
-      message: "Initializing video engine...",
+      message: "Getting things ready...",
     });
 
     const ffmpeg = await getFFmpegInstance({}, signal);
@@ -316,7 +316,7 @@ export async function runExtractionPipeline(
     mountedCleanup = mounted.cleanup;
 
     if (signal.aborted) {
-      throw new FramecutEngineError("CANCELLED", "Extraction cancelled.");
+      throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
     }
 
     let metadata = cachedMetadata ?? null;
@@ -325,7 +325,7 @@ export async function runExtractionPipeline(
         stage: "probing",
         percent: null,
         processedFrames: 0,
-        message: "Analyzing video...",
+        message: "Reading your video...",
       });
       metadata = await probeVideo(ffmpeg, mounted.inputPath, file, signal);
       onMetadataProbed?.(metadata);
@@ -335,7 +335,7 @@ export async function runExtractionPipeline(
     if (!metaValidation.valid) {
       throw new FramecutEngineError(
         "INVALID_VIDEO",
-        metaValidation.errors[0] ?? "This video does not meet the supported requirements.",
+        metaValidation.errors[0] ?? "This video can't be opened.",
       );
     }
 
@@ -343,7 +343,7 @@ export async function runExtractionPipeline(
     if (!trimValidation.valid) {
       throw new FramecutEngineError(
         "INVALID_TRIM",
-        trimValidation.errors[0] ?? "Invalid trim window selected.",
+        trimValidation.errors[0] ?? "Please check your start and end times.",
       );
     }
 
@@ -355,7 +355,7 @@ export async function runExtractionPipeline(
     if (!fpsValidation.valid) {
       throw new FramecutEngineError(
         "INVALID_FPS",
-        fpsValidation.errors[0] ?? "Requested extraction FPS is not supported for this video.",
+        fpsValidation.errors[0] ?? "Choose a lower FPS than your video.",
       );
     }
 
@@ -368,7 +368,7 @@ export async function runExtractionPipeline(
             (trim.endSeconds - trim.startSeconds) * (settings.extractionFps ?? metadata.frameRate),
           )
         : undefined,
-      message: "Preparing extraction...",
+      message: "Getting things ready...",
     });
 
     if (directFileHandle) {
@@ -394,7 +394,7 @@ export async function runExtractionPipeline(
       onProgress,
       onBatch: async (batchItems) => {
         if (signal.aborted) {
-          throw new FramecutEngineError("CANCELLED", "Extraction cancelled.");
+          throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
         }
         if (directArchive) {
           await directArchive.addBatch(batchItems);
@@ -405,7 +405,7 @@ export async function runExtractionPipeline(
     });
 
     if (signal.aborted) {
-      throw new FramecutEngineError("CANCELLED", "Extraction cancelled.");
+      throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
     }
 
     onProgress({
@@ -413,7 +413,7 @@ export async function runExtractionPipeline(
       percent: 96,
       processedFrames: summary.totalFrames,
       estimatedTotalFrames: summary.totalFrames,
-      message: "Finalizing ZIP archive...",
+      message: "Creating your ZIP...",
     });
 
     let archiveResult: ExtractionArchiveResult;
@@ -433,7 +433,7 @@ export async function runExtractionPipeline(
       zipWorker.terminate();
       zipWorker = null;
     } else {
-      throw new FramecutEngineError("ZIP_ERROR", "ZIP packaging target was unavailable.");
+      throw new FramecutEngineError("ZIP_ERROR", "Couldn't create your ZIP file. Try again.");
     }
 
     onProgress({
@@ -441,7 +441,7 @@ export async function runExtractionPipeline(
       percent: 100,
       processedFrames: archiveResult.frameCount,
       estimatedTotalFrames: archiveResult.frameCount,
-      message: "Extraction completed.",
+      message: "Your frames are ready!",
     });
 
     return archiveResult;

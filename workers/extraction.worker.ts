@@ -38,7 +38,7 @@ async function handleRequest(data: ZipWorkerRequestMessage): Promise<void> {
         postWorkerMessage({
           type: "error",
           code: "ZIP_NOT_INITIALIZED",
-          message: "ZIP archive worker was not initialized before receiving frames.",
+          message: "Couldn't create your ZIP file. Try again.",
         });
         return;
       }
@@ -62,7 +62,7 @@ async function handleRequest(data: ZipWorkerRequestMessage): Promise<void> {
         postWorkerMessage({
           type: "error",
           code: "ZIP_NOT_INITIALIZED",
-          message: "ZIP archive worker has no active archive to finalize.",
+          message: "Couldn't create your ZIP file. Try again.",
         });
         return;
       }
@@ -75,7 +75,7 @@ async function handleRequest(data: ZipWorkerRequestMessage): Promise<void> {
         postWorkerMessage({
           type: "error",
           code: "ZIP_EMPTY_BLOB",
-          message: "Failed to produce downloadable ZIP archive data.",
+          message: "Couldn't create your ZIP file. Try again.",
         });
         return;
       }
@@ -121,10 +121,11 @@ self.addEventListener("message", (event: MessageEvent<ZipWorkerRequestMessage>) 
         activeArchive = null;
       }
       const message = error instanceof Error ? error.message : String(error);
+      console.debug("[Framecut ZIP diagnostic]", message);
       postWorkerMessage({
         type: "error",
         code: "ZIP_ERROR",
-        message: `ZIP packaging failed: ${message}`,
+        message: "Couldn't create your ZIP file. Try again.",
       });
     });
 });

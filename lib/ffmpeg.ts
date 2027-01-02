@@ -56,14 +56,14 @@ export function toEngineError(error: unknown, fallbackCode = "FFMPEG_ERROR"): Fr
   }
 
   if (error instanceof DOMException && error.name === "AbortError") {
-    return new FramecutEngineError("CANCELLED", "Operation cancelled by user.", error.message);
+    return new FramecutEngineError("CANCELLED", "Stopped.", error.message);
   }
 
   const raw = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   const lower = raw.toLowerCase();
 
   if (lower.includes("terminated") || lower.includes("abort")) {
-    return new FramecutEngineError("CANCELLED", "Processing was cancelled.", raw);
+    return new FramecutEngineError("CANCELLED", "Stopped.", raw);
   }
 
   if (
@@ -72,50 +72,48 @@ export function toEngineError(error: unknown, fallbackCode = "FFMPEG_ERROR"): Fr
     lower.includes("cannot enlarge memory") ||
     lower.includes("oom")
   ) {
+    console.debug("[Framecut diagnostic]", raw);
     return new FramecutEngineError(
       "OUT_OF_MEMORY",
-      "The browser ran out of WebAssembly memory while processing this video. Try selecting a shorter trim window or closing other heavy tabs.",
+      "Not enough memory. Try a shorter part of your video.",
       raw,
     );
   }
 
   if (lower.includes("not a webassembly file") || lower.includes("magic")) {
+    console.debug("[Framecut diagnostic]", raw);
     return new FramecutEngineError(
       "ASSET_LOAD_ERROR",
-      "Failed to load the local video engine binaries (/ffmpeg/ffmpeg-core.wasm). Run `npm run setup:ffmpeg` and reload.",
+      "Something went wrong. Please reload and try again.",
       raw,
     );
   }
 
   if (lower.includes("failed to fetch") || lower.includes("networkerror")) {
+    console.debug("[Framecut diagnostic]", raw);
     return new FramecutEngineError(
       "ASSET_LOAD_ERROR",
-      "Could not load local FFmpeg engine assets. Ensure the app is serving /ffmpeg/ffmpeg-core.js and /ffmpeg/ffmpeg-core.wasm.",
+      "Something went wrong. Please try again.",
       raw,
     );
   }
 
   if (lower.includes("cross-origin isolated")) {
+    console.debug("[Framecut diagnostic]", raw);
     return new FramecutEngineError(
       "COI_REQUIRED",
-      "Browser cross-origin isolation headers (COOP/COEP) are missing or inactive.",
+      "This browser isn't ready to process your video.",
       raw,
     );
   }
 
   if (lower.includes("storage") || lower.includes("quota")) {
-    return new FramecutEngineError(
-      "STORAGE_ERROR",
-      "Insufficient local browser storage to complete extraction. Free up disk space or select a shorter segment.",
-      raw,
-    );
+    console.debug("[Framecut diagnostic]", raw);
+    return new FramecutEngineError("STORAGE_ERROR", "Not enough space to save your files.", raw);
   }
 
-  return new FramecutEngineError(
-    fallbackCode,
-    "An unexpected video engine error occurred while processing this file.",
-    raw,
-  );
+  console.debug("[Framecut diagnostic]", raw);
+  return new FramecutEngineError(fallbackCode, "Something went wrong. Please try again.", raw);
 }
 
 function resolveAbsoluteUrl(pathOrUrl: string): string {
@@ -143,7 +141,7 @@ export async function getFFmpegInstance(
   signal?: AbortSignal,
 ): Promise<FFmpeg> {
   if (signal?.aborted) {
-    throw new FramecutEngineError("CANCELLED", "Engine initialization cancelled.");
+    throw new FramecutEngineError("CANCELLED", "Stopped.");
   }
 
   if (activeInstance?.loaded) {

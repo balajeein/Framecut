@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import type {
   ProcessingProgress as ProcessingProgressState,
   ProcessingStatus,
@@ -8,28 +8,33 @@ import type {
 
 export interface ProcessingProgressProps {
   progress: ProcessingProgressState | null;
+  compact?: boolean;
   onCancel?: () => void;
 }
 
 const STAGE_LABELS: Record<ProcessingStatus, string> = {
   idle: "Idle",
-  "loading-engine": "Initializing video engine",
-  probing: "Analyzing video",
-  extracting: "Extracting frames",
-  packaging: "Packaging ZIP archive",
-  completed: "Extraction completed",
-  cancelled: "Extraction cancelled",
-  error: "Extraction failed",
+  "loading-engine": "Getting things ready...",
+  probing: "Reading your video...",
+  extracting: "Extracting frames...",
+  packaging: "Creating your ZIP...",
+  completed: "Your frames are ready!",
+  cancelled: "Frame extraction stopped.",
+  error: "Something went wrong.",
 };
 
 function formatEta(seconds: number): string {
-  if (seconds < 60) return `~${seconds}s remaining`;
+  if (seconds < 60) return `~${seconds}s left`;
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
-  return `~${mins}m ${secs}s remaining`;
+  return `~${mins}m ${secs}s left`;
 }
 
-export function ProcessingProgress({ progress, onCancel }: ProcessingProgressProps) {
+export function ProcessingProgress({
+  progress,
+  compact = false,
+  onCancel,
+}: ProcessingProgressProps) {
   if (!progress || progress.stage === "idle") {
     return null;
   }
@@ -43,55 +48,61 @@ export function ProcessingProgress({ progress, onCancel }: ProcessingProgressPro
   const hasKnownPercent = progress.percent !== null && Number.isFinite(progress.percent);
   const clampedPercent = hasKnownPercent ? Math.max(0, Math.min(100, progress.percent!)) : null;
 
+  const tone =
+    progress.stage === "error"
+      ? "border-error-border bg-error-bg"
+      : progress.stage === "completed"
+        ? "border-success-border bg-success-bg"
+        : progress.stage === "cancelled"
+          ? "border-warning-border bg-warning-bg"
+          : "border-hairline bg-paper-muted";
+
+  const barTone =
+    progress.stage === "error"
+      ? "bg-error-text"
+      : progress.stage === "cancelled"
+        ? "bg-warning-text"
+        : "bg-brand";
+
   return (
     <section
       aria-label="Extraction progress"
       aria-live="polite"
-      className={[
-        "rounded-xl border bg-surface p-4",
-        progress.stage === "error"
-          ? "border-red-500/40"
-          : progress.stage === "completed"
-            ? "border-emerald-500/30"
-            : progress.stage === "cancelled"
-              ? "border-amber-500/30"
-              : "border-border-subtle",
-      ].join(" ")}
+      className={["rounded-[12px] border", compact ? "p-3" : "p-4", tone].join(" ")}
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {isRunning && (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
-          )}
-          {progress.stage === "completed" && (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-          )}
-          {progress.stage === "cancelled" && (
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-          )}
-          {progress.stage === "error" && (
-            <AlertCircle className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
-          )}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start gap-2">
+          {progress.stage === "completed" ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+          ) : progress.stage === "error" || progress.stage === "cancelled" ? (
+            <AlertCircle
+              className={[
+                "mt-0.5 h-4 w-4 shrink-0",
+                progress.stage === "error" ? "text-error-text" : "text-warning-text",
+              ].join(" ")}
+              aria-hidden="true"
+            />
+          ) : null}
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-text-primary">
+            <p className="truncate text-[12.5px] font-semibold text-ink">
               {STAGE_LABELS[progress.stage]}
             </p>
-            <p className="truncate text-xs text-text-secondary">{progress.message}</p>
+            <p className="truncate text-[12px] text-ink-secondary">{progress.message}</p>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           {clampedPercent !== null && (
-            <span className="font-mono text-xs text-text-primary tabular-nums">
+            <span className="font-mono text-[12px] font-medium text-ink tabular-nums">
               {clampedPercent.toFixed(0)}%
             </span>
           )}
-          {isRunning && onCancel && (
+          {isRunning && onCancel && !compact && (
             <button
               type="button"
               onClick={onCancel}
-              className="inline-flex items-center gap-1 rounded-md border border-border-strong bg-surface-elevated px-2.5 py-1 text-xs font-medium text-text-secondary transition-colors hover:border-red-500/50 hover:text-red-300"
+              className="kb-btn-key inline-flex h-7 items-center gap-1 px-2.5 text-[11.5px] font-semibold text-ink-secondary hover:text-error-text"
             >
               <X className="h-3 w-3" aria-hidden="true" />
               Cancel
@@ -100,31 +111,21 @@ export function ProcessingProgress({ progress, onCancel }: ProcessingProgressPro
         </div>
       </div>
 
-      {/* Progress bar (indeterminate pulse when total work is genuinely unknown) */}
-      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-canvas">
+      <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#e6e6e6] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
         {clampedPercent !== null ? (
           <div
-            className={[
-              "h-full rounded-full transition-[width] duration-200",
-              progress.stage === "error"
-                ? "bg-red-500"
-                : progress.stage === "cancelled"
-                  ? "bg-amber-500"
-                  : progress.stage === "completed"
-                    ? "bg-emerald-500"
-                    : "bg-accent",
-            ].join(" ")}
+            className={["h-full rounded-full transition-[width] duration-200", barTone].join(" ")}
             style={{ width: `${clampedPercent}%` }}
           />
         ) : isRunning ? (
-          <div className="h-full w-1/3 animate-pulse rounded-full bg-accent/80" />
+          <div className="anim-progress-shimmer h-full w-1/3 rounded-full bg-brand" />
         ) : null}
       </div>
 
       {(progress.processedFrames > 0 ||
         progress.estimatedTotalFrames !== undefined ||
         progress.etaSeconds !== undefined) && (
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-text-muted tabular-nums">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11.5px] text-ink-muted tabular-nums">
           <span>
             {progress.processedFrames.toLocaleString("en-US")}
             {progress.estimatedTotalFrames !== undefined

@@ -41,7 +41,7 @@ export function validateVideoFile(file: File): ValidationResult {
   const warnings: string[] = [];
 
   if (file.size === 0) {
-    errors.push("The selected file is empty (0 bytes).");
+    errors.push("This file is empty.");
     return { valid: false, errors, warnings };
   }
 
@@ -52,30 +52,22 @@ export function validateVideoFile(file: File): ValidationResult {
 
   if (!hasSupportedExt && !hasSupportedMime) {
     if (isGenericVideoMime) {
-      warnings.push(
-        `Uncommon container (${ext || file.type}). Compatibility depends on FFmpeg.wasm codec support.`,
-      );
+      warnings.push("This video type may not play in your browser.");
     } else {
-      errors.push(
-        `Unsupported file format${ext ? ` (.${ext})` : ""}. Supported formats: MP4, MOV, MKV, and WebM.`,
-      );
+      errors.push("Please choose an MP4, MOV, MKV, or WebM video.");
     }
   } else if (ext === "mkv") {
-    warnings.push(
-      "MKV preview depends on browser codec support. Framecut will still attempt FFmpeg.wasm decoding during extraction.",
-    );
+    warnings.push("MKV videos may not preview here, but you can still extract frames.");
   }
 
   if (file.size > 2 * 1024 * 1024 * 1024) {
-    warnings.push(
-      "Large file detected (> 2 GB). Browser memory limits may affect processing speed or stability.",
-    );
+    warnings.push("This is a large file, so it may take a little longer.");
   }
 
   return {
     valid: errors.length === 0,
-    errors,
-    warnings,
+    errors: [...new Set(errors)],
+    warnings: [...new Set(warnings)],
   };
 }
 
@@ -122,7 +114,7 @@ export function validateVideoMetadata(
   const warnings: string[] = [];
 
   if (!Number.isFinite(metadata.durationSeconds) || metadata.durationSeconds <= 0) {
-    errors.push("Could not determine a valid video duration.");
+    errors.push("We couldn't read this video.");
   }
 
   if (
@@ -131,7 +123,7 @@ export function validateVideoMetadata(
     metadata.width <= 0 ||
     metadata.height <= 0
   ) {
-    errors.push("Could not determine valid video dimensions.");
+    errors.push("We couldn't read this video.");
   }
 
   const effectiveFps =
@@ -140,11 +132,9 @@ export function validateVideoMetadata(
 
   if (effectiveFps !== null) {
     if (!Number.isFinite(effectiveFps) || effectiveFps <= 0) {
-      warnings.push("Reported frame rate is invalid and could not be verified.");
+      warnings.push("We couldn't read the frame rate.");
     } else if (maxCheckFps > VIDEO_CONSTRAINTS.MAX_FRAME_RATE + 0.05) {
-      errors.push(
-        `Source frame rate (${maxCheckFps.toFixed(2)} FPS) exceeds the maximum supported ${VIDEO_CONSTRAINTS.MAX_FRAME_RATE} FPS.`,
-      );
+      errors.push("Choose a video with 60 FPS or less.");
     }
   }
 
@@ -156,39 +146,29 @@ export function validateVideoMetadata(
       metadata.averageFrameRate === undefined ||
       metadata.averageFrameRate <= VIDEO_CONSTRAINTS.MAX_FRAME_RATE + 0.05)
   ) {
-    warnings.push(
-      `Nominal frame rate (${metadata.nominalFrameRate.toFixed(2)} FPS) exceeds 60 FPS, which is common on variable-frame-rate recordings. Actual decoded timestamps will be used.`,
-    );
+    warnings.push("Frame timing varies in this video.");
   }
 
   if (metadata.isVariableFrameRate === true) {
-    warnings.push(
-      "Variable-frame-rate (VFR) video detected. Framecut will name frames using actual decoded presentation timestamps.",
-    );
+    warnings.push("Frame timing varies in this video.");
   }
 
   if (metadata.codec && !KNOWN_SUPPORTED_CODECS.has(metadata.codec.toLowerCase())) {
-    warnings.push(
-      `Codec "${metadata.codec}" is uncommon in browser builds. Decoding may fail if unsupported by FFmpeg.wasm.`,
-    );
+    warnings.push("This video type may not open properly.");
   }
 
   if (metadata.durationSeconds > VIDEO_CONSTRAINTS.MAX_TRIM_DURATION_SECONDS) {
-    warnings.push(
-      `Video exceeds 5 minutes. Select a trim window up to 5 minutes (${VIDEO_CONSTRAINTS.MAX_TRIM_DURATION_SECONDS} seconds).`,
-    );
+    warnings.push("Your video is longer than 5 minutes. Choose a shorter part.");
   }
 
   if (metadata.width >= 3840 || metadata.height >= 2160) {
-    warnings.push(
-      `High-resolution video (${metadata.width}×${metadata.height}) detected. Frame extraction may require substantial browser RAM and processing time.`,
-    );
+    warnings.push("High-resolution video may take longer.");
   }
 
   return {
     valid: errors.length === 0,
-    errors,
-    warnings,
+    errors: [...new Set(errors)],
+    warnings: [...new Set(warnings)],
   };
 }
 
@@ -205,11 +185,11 @@ export function validateTrimSettings(
   const epsilon = 0.001;
 
   if (!Number.isFinite(trim.startSeconds) || trim.startSeconds < 0) {
-    errors.push("Start time must be 00:00.000 or later.");
+    errors.push("Please check your start time.");
   }
 
   if (!Number.isFinite(trim.endSeconds) || trim.endSeconds <= 0) {
-    errors.push("End time must be greater than 00:00.000.");
+    errors.push("Please check your end time.");
   }
 
   if (
@@ -217,19 +197,17 @@ export function validateTrimSettings(
     metadata.durationSeconds > 0 &&
     trim.endSeconds > metadata.durationSeconds + epsilon
   ) {
-    errors.push("End time cannot exceed the total video duration.");
+    errors.push("End time is past the end of your video.");
   }
 
   if (trim.startSeconds >= trim.endSeconds) {
-    errors.push("Start time must be strictly before end time.");
+    errors.push("Please check your start and end times.");
   }
 
   const selectedDuration = trim.endSeconds - trim.startSeconds;
 
   if (selectedDuration > VIDEO_CONSTRAINTS.MAX_TRIM_DURATION_SECONDS + epsilon) {
-    errors.push(
-      `Selected segment exceeds the ${VIDEO_CONSTRAINTS.MAX_TRIM_DURATION_SECONDS / 60}-minute maximum (${VIDEO_CONSTRAINTS.MAX_TRIM_DURATION_SECONDS}s).`,
-    );
+    errors.push("Choose a part up to 5 minutes long.");
   }
 
   if (
@@ -241,20 +219,16 @@ export function validateTrimSettings(
   ) {
     const estimatedFrames = Math.ceil(selectedDuration * metadata.frameRate);
     if (estimatedFrames > VIDEO_CONSTRAINTS.MAX_EXTRACTED_FRAMES) {
-      errors.push(
-        `Estimated frame count (${estimatedFrames.toLocaleString("en-US")}) exceeds the ${VIDEO_CONSTRAINTS.MAX_EXTRACTED_FRAMES.toLocaleString("en-US")} frame limit.`,
-      );
+      errors.push("Too many frames. Choose a shorter part.");
     } else if (estimatedFrames > 6000) {
-      warnings.push(
-        `High workload (~${estimatedFrames.toLocaleString("en-US")} frames). Extraction and ZIP packaging may take significant time and memory.`,
-      );
+      warnings.push("Lots of frames — this may take a little while.");
     }
   }
 
   return {
     valid: errors.length === 0,
-    errors,
-    warnings,
+    errors: [...new Set(errors)],
+    warnings: [...new Set(warnings)],
   };
 }
 
@@ -275,7 +249,7 @@ export function validateExtractionFps(
   }
 
   if (!Number.isFinite(extractionFps)) {
-    errors.push("Enter a valid numeric extraction FPS value between 1 and 60.");
+    errors.push("Enter a number between 1 and 60.");
     return { valid: false, errors, warnings };
   }
 
@@ -283,28 +257,22 @@ export function validateExtractionFps(
     extractionFps < VIDEO_CONSTRAINTS.MIN_EXTRACTION_FPS ||
     extractionFps > VIDEO_CONSTRAINTS.MAX_FRAME_RATE
   ) {
-    errors.push(
-      `Extraction FPS must be between ${VIDEO_CONSTRAINTS.MIN_EXTRACTION_FPS} and ${VIDEO_CONSTRAINTS.MAX_FRAME_RATE}.`,
-    );
+    errors.push("Choose a number between 1 and 60.");
   }
 
   if (sourceFps !== null && Number.isFinite(sourceFps) && sourceFps > 0) {
     if (extractionFps > sourceFps + 0.05) {
-      errors.push(
-        `Requested extraction rate (${extractionFps} FPS) exceeds the source video frame rate (${sourceFps.toFixed(sourceFps % 1 === 0 ? 0 : 2)} FPS). Framecut will not duplicate or invent frames.`,
-      );
+      errors.push("Choose a lower FPS than your video.");
     }
   }
 
   if (isVariableFrameRate === true) {
-    warnings.push(
-      "Variable-frame-rate footage detected. Sampling uses actual decoded timestamps and will not duplicate frames if a second has fewer source frames than requested.",
-    );
+    warnings.push("Final frame count may vary slightly.");
   }
 
   return {
     valid: errors.length === 0,
-    errors,
-    warnings,
+    errors: [...new Set(errors)],
+    warnings: [...new Set(warnings)],
   };
 }

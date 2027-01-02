@@ -1,0 +1,551 @@
+/*
+ * Framecut Homepage Motion Graphics — Keeby tactile hardware theme
+ * Neutral #F5F5F5 studio ground, recessed #E8E8E8 wells, dark #1A1A1A keycaps,
+ * #FF8C17 orange switch accent, and #30D158 green status LEDs.
+ */
+
+.kb-workflow-card {
+  background-color: var(--color-paper-card);
+  border: 1px solid var(--color-hairline-card);
+  box-shadow: var(--kb-shadow-card);
+  transition:
+    transform 340ms var(--kb-ease),
+    box-shadow 340ms var(--kb-ease),
+    border-color 260ms ease;
+}
+
+.kb-workflow-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--color-hairline-strong);
+  box-shadow: var(--kb-shadow-card-hover);
+}
+
+.kb-workflow-card:active {
+  transform: translateY(1px);
+}
+
+.kb-workflow-card:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 4px;
+}
+
+.kb-workflow-arrow {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f5f5 100%);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+  transition:
+    transform 280ms var(--kb-spring),
+    background 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.kb-workflow-card:hover .kb-workflow-arrow {
+  transform: translateX(4px);
+  background: linear-gradient(180deg, #ff9d36 0%, #ff8c17 100%);
+  border-color: #d97209;
+  color: #ffffff;
+  box-shadow:
+    0 2px 0 #c96806,
+    0 6px 18px -4px var(--color-brand-glow);
+}
+
+.kb-motion-stage {
+  background-color: #ececec;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  transition: border-color 280ms ease;
+}
+
+.kb-workflow-card:hover .kb-motion-stage {
+  border-color: var(--color-brand-border);
+}
+
+.kb-strip-highlight {
+  transition: stroke 280ms ease;
+}
+
+.kb-workflow-card:hover .kb-strip-highlight {
+  stroke: var(--color-brand);
+}
+
+/* Motion Graphic A — Video → Frames (7.6s seamless loop) */
+@keyframes vtf-strip-motion {
+  0% {
+    transform: translateX(-160px);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  26% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+  62% {
+    transform: translateX(48px);
+    opacity: 1;
+  }
+  78% {
+    transform: translateX(132px);
+    opacity: 0.12;
+  }
+  88%,
+  100% {
+    transform: translateX(160px);
+    opacity: 0;
+  }
+}
+
+@keyframes vtf-scan-sweep {
+  0%,
+  10% {
+    transform: translateX(0px);
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  44% {
+    transform: translateX(264px);
+    opacity: 1;
+  }
+  50%,
+  100% {
+    transform: translateX(264px);
+    opacity: 0;
+  }
+}
+
+@keyframes vtf-detach-1 {
+  0%,
+  19% {
+    transform: translate(86px, 34px) scale(0.76);
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+    transform: translate(86px, 34px) scale(0.78);
+  }
+  34% {
+    transform: translate(116px, 118px) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(116px, 118px) scale(1);
+    opacity: 1;
+  }
+  92%,
+  100% {
+    transform: translate(116px, 126px) scale(0.96);
+    opacity: 0;
+  }
+}
+
+@keyframes vtf-detach-2 {
+  0%,
+  26% {
+    transform: translate(162px, 34px) scale(0.76);
+    opacity: 0;
+  }
+  29% {
+    opacity: 1;
+    transform: translate(162px, 34px) scale(0.78);
+  }
+  41% {
+    transform: translate(234px, 118px) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(234px, 118px) scale(1);
+    opacity: 1;
+  }
+  92%,
+  100% {
+    transform: translate(234px, 126px) scale(0.96);
+    opacity: 0;
+  }
+}
+
+@keyframes vtf-detach-3 {
+  0%,
+  33% {
+    transform: translate(238px, 34px) scale(0.76);
+    opacity: 0;
+  }
+  36% {
+    opacity: 1;
+    transform: translate(238px, 34px) scale(0.78);
+  }
+  48% {
+    transform: translate(116px, 198px) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(116px, 198px) scale(1);
+    opacity: 1;
+  }
+  92%,
+  100% {
+    transform: translate(116px, 206px) scale(0.96);
+    opacity: 0;
+  }
+}
+
+@keyframes vtf-detach-4 {
+  0%,
+  40% {
+    transform: translate(314px, 34px) scale(0.76);
+    opacity: 0;
+  }
+  43% {
+    opacity: 1;
+    transform: translate(314px, 34px) scale(0.78);
+  }
+  55% {
+    transform: translate(234px, 198px) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(234px, 198px) scale(1);
+    opacity: 1;
+  }
+  92%,
+  100% {
+    transform: translate(234px, 206px) scale(0.96);
+    opacity: 0;
+  }
+}
+
+@keyframes vtf-grid-guides {
+  0%,
+  48% {
+    opacity: 0;
+  }
+  58%,
+  78% {
+    opacity: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes vtf-slot-pulse {
+  0%,
+  18% {
+    opacity: 0;
+  }
+  26%,
+  46% {
+    opacity: 1;
+  }
+  58%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.vtf-strip {
+  animation: vtf-strip-motion 7.6s var(--kb-ease) infinite;
+}
+.vtf-scan {
+  animation: vtf-scan-sweep 7.6s linear infinite;
+}
+.vtf-f1 {
+  animation: vtf-detach-1 7.6s var(--kb-ease) infinite;
+}
+.vtf-f2 {
+  animation: vtf-detach-2 7.6s var(--kb-ease) infinite;
+}
+.vtf-f3 {
+  animation: vtf-detach-3 7.6s var(--kb-ease) infinite;
+}
+.vtf-f4 {
+  animation: vtf-detach-4 7.6s var(--kb-ease) infinite;
+}
+.vtf-guides {
+  animation: vtf-grid-guides 7.6s ease-in-out infinite;
+}
+.vtf-pulse {
+  animation: vtf-slot-pulse 7.6s ease-in-out infinite;
+}
+
+/* Motion Graphic B — Frames → Video (7.6s seamless loop) */
+@keyframes ftv-frame-1 {
+  0% {
+    transform: translate(32px, 56px) rotate(-4deg);
+    opacity: 0;
+  }
+  10% {
+    transform: translate(32px, 56px) rotate(-4deg);
+    opacity: 1;
+  }
+  26% {
+    transform: translate(40px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+  42%,
+  100% {
+    transform: translate(78px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes ftv-frame-2 {
+  0% {
+    transform: translate(148px, 34px) rotate(3deg);
+    opacity: 0;
+  }
+  12% {
+    transform: translate(148px, 34px) rotate(3deg);
+    opacity: 1;
+  }
+  28% {
+    transform: translate(144px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+  42%,
+  100% {
+    transform: translate(158px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes ftv-frame-3 {
+  0% {
+    transform: translate(256px, 60px) rotate(-3deg);
+    opacity: 0;
+  }
+  14% {
+    transform: translate(256px, 60px) rotate(-3deg);
+    opacity: 1;
+  }
+  30% {
+    transform: translate(248px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+  42%,
+  100% {
+    transform: translate(238px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes ftv-frame-4 {
+  0% {
+    transform: translate(344px, 38px) rotate(4deg);
+    opacity: 0;
+  }
+  16% {
+    transform: translate(344px, 38px) rotate(4deg);
+    opacity: 1;
+  }
+  32% {
+    transform: translate(352px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+  42%,
+  100% {
+    transform: translate(318px, 128px) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes ftv-film-shell {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scaleY(0.84);
+  }
+  46%,
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ftv-strip-roll {
+  0%,
+  56% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+  78% {
+    transform: translateX(52px);
+    opacity: 1;
+  }
+  92% {
+    transform: translateX(112px);
+    opacity: 0;
+  }
+  96%,
+  100% {
+    transform: translateX(0px);
+    opacity: 0;
+  }
+}
+
+@keyframes ftv-playhead {
+  0%,
+  44% {
+    transform: translateX(0px);
+    opacity: 0;
+  }
+  48% {
+    opacity: 1;
+  }
+  68% {
+    transform: translateX(316px);
+    opacity: 1;
+  }
+  74%,
+  100% {
+    transform: translateX(316px);
+    opacity: 0;
+  }
+}
+
+@keyframes ftv-timeline-fill {
+  0%,
+  44% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  48% {
+    opacity: 1;
+  }
+  68%,
+  82% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  92%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+.ftv-roll {
+  animation: ftv-strip-roll 7.6s var(--kb-ease) infinite;
+}
+.ftv-f1 {
+  animation: ftv-frame-1 7.6s var(--kb-ease) infinite;
+}
+.ftv-f2 {
+  animation: ftv-frame-2 7.6s var(--kb-ease) infinite;
+}
+.ftv-f3 {
+  animation: ftv-frame-3 7.6s var(--kb-ease) infinite;
+}
+.ftv-f4 {
+  animation: ftv-frame-4 7.6s var(--kb-ease) infinite;
+}
+.ftv-shell {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ftv-film-shell 7.6s var(--kb-ease) infinite;
+}
+.ftv-playhead {
+  animation: ftv-playhead 7.6s linear infinite;
+}
+.ftv-progress {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: ftv-timeline-fill 7.6s linear infinite;
+}
+
+/* Tactile speed-up on hover */
+.kb-workflow-card:hover .vtf-strip,
+.kb-workflow-card:hover .vtf-scan,
+.kb-workflow-card:hover .vtf-f1,
+.kb-workflow-card:hover .vtf-f2,
+.kb-workflow-card:hover .vtf-f3,
+.kb-workflow-card:hover .vtf-f4,
+.kb-workflow-card:hover .vtf-guides,
+.kb-workflow-card:hover .vtf-pulse,
+.kb-workflow-card:hover .ftv-roll,
+.kb-workflow-card:hover .ftv-f1,
+.kb-workflow-card:hover .ftv-f2,
+.kb-workflow-card:hover .ftv-f3,
+.kb-workflow-card:hover .ftv-f4,
+.kb-workflow-card:hover .ftv-shell,
+.kb-workflow-card:hover .ftv-playhead,
+.kb-workflow-card:hover .ftv-progress {
+  animation-duration: 5.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtf-strip,
+  .vtf-scan,
+  .vtf-f1,
+  .vtf-f2,
+  .vtf-f3,
+  .vtf-f4,
+  .vtf-guides,
+  .vtf-pulse,
+  .ftv-roll,
+  .ftv-f1,
+  .ftv-f2,
+  .ftv-f3,
+  .ftv-f4,
+  .ftv-shell,
+  .ftv-playhead,
+  .ftv-progress {
+    animation: none !important;
+  }
+
+  .vtf-strip {
+    opacity: 1 !important;
+    transform: translateX(0px) !important;
+  }
+  .vtf-f1 {
+    opacity: 1 !important;
+    transform: translate(116px, 118px) scale(1) !important;
+  }
+  .vtf-f2 {
+    opacity: 1 !important;
+    transform: translate(234px, 118px) scale(1) !important;
+  }
+  .vtf-f3 {
+    opacity: 1 !important;
+    transform: translate(116px, 198px) scale(1) !important;
+  }
+  .vtf-f4 {
+    opacity: 1 !important;
+    transform: translate(234px, 198px) scale(1) !important;
+  }
+  .vtf-guides {
+    opacity: 1 !important;
+  }
+  .ftv-shell,
+  .ftv-roll {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .ftv-f1 {
+    opacity: 1 !important;
+    transform: translate(78px, 128px) !important;
+  }
+  .ftv-f2 {
+    opacity: 1 !important;
+    transform: translate(158px, 128px) !important;
+  }
+  .ftv-f3 {
+    opacity: 1 !important;
+    transform: translate(238px, 128px) !important;
+  }
+  .ftv-f4 {
+    opacity: 1 !important;
+    transform: translate(318px, 128px) !important;
+  }
+  .ftv-progress {
+    opacity: 1 !important;
+    transform: scaleX(0.65) !important;
+  }
+}

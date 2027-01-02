@@ -304,3 +304,115 @@ export type ZipWorkerResponseMessage =
     }
   | { type: "cancelled" }
   | { type: "error"; message: string; code?: string };
+
+/* ============================================================================
+ * Frames -> Video types
+ * ========================================================================== */
+
+export type SupportedImageFormat = "jpeg" | "jpg" | "png" | "webp";
+export type VideoOutputFormat = "mp4" | "webm";
+export type VideoResolutionPreset = "original" | "720p" | "1080p" | "1440p" | "4k";
+export type VideoFpsPreset = "12" | "15" | "24" | "30" | "60" | "custom";
+
+export const IMAGE_SEQUENCE_CONSTRAINTS = {
+  SUPPORTED_EXTENSIONS: ["jpeg", "jpg", "png", "webp"] as readonly SupportedImageFormat[],
+  SUPPORTED_MIME_TYPES: ["image/jpeg", "image/png", "image/webp"] as readonly string[],
+  MIN_FPS: 1,
+  MAX_FPS: 60,
+  DEFAULT_FPS: 24,
+  DEFAULT_FORMAT: "mp4" as VideoOutputFormat,
+  DEFAULT_RESOLUTION: "original" as VideoResolutionPreset,
+} as const;
+
+/**
+ * Lightweight descriptor for an uploaded image in the Frames -> Video sequence.
+ * Full-resolution decoded bitmaps are NEVER retained in React state.
+ */
+export interface ImageSequenceItem {
+  id: string;
+  file: File;
+  fileName: string;
+  /** Relative folder path when uploaded from a folder (falls back to fileName). */
+  relativePath: string;
+  format: SupportedImageFormat;
+  fileSize: number;
+  width: number;
+  height: number;
+  /** Original order index assigned on initial natural sort (used for Reset). */
+  autoSortIndex: number;
+}
+
+/**
+ * User-configurable settings for video creation from an image sequence.
+ */
+export interface VideoCreationSettings {
+  fps: number;
+  resolutionPreset: VideoResolutionPreset;
+  outputFormat: VideoOutputFormat;
+}
+
+/**
+ * Lifecycle statuses for Frames -> Video creation.
+ */
+export type VideoCreationStatus =
+  | "idle"
+  | "loading-images"
+  | "preparing-sequence"
+  | "initializing-encoder"
+  | "encoding"
+  | "finalizing"
+  | "completed"
+  | "cancelled"
+  | "error";
+
+export interface VideoCreationProgress {
+  stage: VideoCreationStatus;
+  /** Progress percentage (0–100) or null when not reliably measurable. */
+  percent: number | null;
+  processedFrames: number;
+  totalFrames: number;
+  message: string;
+}
+
+/**
+ * Result metadata and Blob returned after encoding finishes.
+ */
+export interface GeneratedVideoResult {
+  fileName: string;
+  format: VideoOutputFormat;
+  codec: string;
+  width: number;
+  height: number;
+  fps: number;
+  frameCount: number;
+  durationSeconds: number;
+  sizeBytes: number;
+  blob: Blob;
+}
+
+/**
+ * Messages sent to workers/video-creation.worker.ts for off-main-thread
+ * image normalization and aspect-preserving canvas padding.
+ */
+export type VideoCreationWorkerRequest =
+  | {
+      type: "normalize-image";
+      id: string;
+      file: File;
+      targetWidth: number;
+      targetHeight: number;
+      outputMime: "image/jpeg" | "image/png";
+      quality?: number;
+    }
+  | { type: "cancel" };
+
+export type VideoCreationWorkerResponse =
+  | {
+      type: "normalized";
+      id: string;
+      buffer: ArrayBuffer;
+      width: number;
+      height: number;
+    }
+  | { type: "cancelled" }
+  | { type: "error"; id?: string; message: string; code?: string };

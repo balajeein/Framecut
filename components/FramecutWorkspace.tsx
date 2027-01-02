@@ -1,11 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AlertTriangle } from "lucide-react";
-import { DownloadPanel } from "@/components/DownloadPanel";
 import { ExtractionSettings } from "@/components/ExtractionSettings";
-import { ProcessingProgress } from "@/components/ProcessingProgress";
-import { SourceVideoInfo } from "@/components/SourceVideoInfo";
+import { SourceVideoInfo, type ProbeStatus } from "@/components/SourceVideoInfo";
 import { TrimTimeline } from "@/components/TrimTimeline";
 import { VideoPreview } from "@/components/VideoPreview";
 import { VideoUploader } from "@/components/VideoUploader";
@@ -62,16 +68,31 @@ function getInitialTrim(durationSeconds: number): TrimSettings {
   };
 }
 
+function deriveProbeStatus(metadata: VideoMetadata): ProbeStatus {
+  const hasMissingFields =
+    metadata.nominalFrameRate === null ||
+    metadata.averageFrameRate === null ||
+    metadata.frameCount === null ||
+    metadata.codec === null ||
+    !metadata.pixelFormat ||
+    metadata.bitrateBps === null ||
+    metadata.isVariableFrameRate === null;
+  return hasMissingFields ? "partial" : "probed";
+}
+
 export function FramecutWorkspace() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileValidation, setFileValidation] = useState<ValidationResult>(EMPTY_VALIDATION);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [replaceCount, setReplaceCount] = useState(0);
 
   const [videoInfo, setVideoInfo] = useState<BrowserVideoInfo | null>(null);
   const [probedMetadata, setProbedMetadata] = useState<VideoMetadata | null>(null);
+  const [probeStatus, setProbeStatus] = useState<ProbeStatus>("idle");
+  const [probeError, setProbeError] = useState<string | null>(null);
   const [isLoadingMetadata, setIsLoadingMetadata] = useState(false);
-  const [isProbing, setIsProbing] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
   const [trim, setTrim] = useState<TrimSettings>({ startSeconds: 0, endSeconds: 0 });
@@ -96,7 +117,16 @@ export function FramecutWorkspace() {
   );
   const [archiveResult, setArchiveResult] = useState<ExtractionArchiveResult | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const probeAbortRef = useRef<AbortController | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
+  const uploaderCardRef = useRef<HTMLDivElement | null>(null);
+  const previewViewportRef = useRef<HTMLDivElement | null>(null);
+  const flipOriginRectRef = useRef<DOMRect | null>(null);
+  const flipRafRef = useRef<number | null>(null);
 
+  const hasVideo = selectedFile !== null && previewUrl !== null;
+
+  const isProbing = probeStatus === "probing";
   const isProcessing =
     processingProgress !== null &&
     (processingProgress.stage === "loading-engine" ||
@@ -112,52 +142,173 @@ export function FramecutWorkspace() {
     };
   }, [previewUrl]);
 
-  // Abort any running extraction cleanly on unmount.
+  // Abort any running probe, extraction, animation frame, or transition timer cleanly on unmount.
   useEffect(() => {
     return () => {
+      probeAbortRef.current?.abort();
       abortControllerRef.current?.abort();
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      if (flipRafRef.current !== null) {
+        window.cancelAnimationFrame(flipRafRef.current);
+      }
     };
   }, []);
 
-  const handleFileSelected = useCallback((file: File) => {
-    const validation = validateVideoFile(file);
-    if (!validation.valid) {
-      setUploadErrors(validation.errors);
+  // FLIP animation: physically glide the centered upload card into the left video preview frame.
+  useLayoutEffect(() => {
+    if (!hasVideo || !flipOriginRectRef.current || !previewViewportRef.current) return;
+
+    const first = flipOriginRectRef.current;
+    flipOriginRectRef.current = null;
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return;
     }
 
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
+    const node = previewViewportRef.current;
+    const last = node.getBoundingClientRect();
+    if (last.width === 0 || last.height === 0) return;
 
-    const nextObjectUrl = URL.createObjectURL(file);
-    setUploadErrors([]);
-    setFileValidation(validation);
-    setMediaError(null);
-    setProbedMetadata(null);
-    setProcessingProgress(null);
-    setArchiveResult(null);
-    setIsProbing(false);
-    setVideoInfo({
-      fileName: file.name,
-      fileSize: file.size,
-      mimeType: file.type,
-      container: detectVideoContainer(file),
-      durationSeconds: 0,
-      width: 0,
-      height: 0,
-      frameRate: null,
-      codec: null,
-      canPlay: false,
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    const sx = first.width / last.width;
+    const sy = first.height / last.height;
+
+    node.style.transition = "none";
+    node.style.transformOrigin = "top left";
+    node.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+
+    // Force style flush so the inverted starting frame paints before playing.
+    node.getBoundingClientRect();
+
+    flipRafRef.current = window.requestAnimationFrame(() => {
+      node.style.transition = "transform 720ms cubic-bezier(0.22, 1, 0.36, 1)";
+      node.style.transform = "translate3d(0px, 0px, 0) scale(1, 1)";
+      flipRafRef.current = null;
     });
-    setIsLoadingMetadata(true);
-    setTrim({ startSeconds: 0, endSeconds: 0 });
-    setCurrentTime(0);
-    setSeekTarget(null);
-    setPreviewUrl(nextObjectUrl);
-    setSelectedFile(file);
+  }, [hasVideo]);
+
+  const startAutoProbe = useCallback(async (file: File) => {
+    probeAbortRef.current?.abort();
+    const controller = new AbortController();
+    probeAbortRef.current = controller;
+    setProbeStatus("probing");
+    setProbeError(null);
+
+    try {
+      const metadata = await probeVideoFileWithFFmpeg(file, undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      setProbedMetadata(metadata);
+      setProbeStatus(deriveProbeStatus(metadata));
+      if (metadata.durationSeconds > 0) {
+        setTrim((prev) =>
+          prev.endSeconds > 0 && prev.endSeconds <= metadata.durationSeconds + 0.01
+            ? prev
+            : getInitialTrim(metadata.durationSeconds),
+        );
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof FramecutEngineError && error.code === "CANCELLED") {
+        setProbeStatus("idle");
+        return;
+      }
+      setProbeStatus("failed");
+      setProbeError(
+        error instanceof FramecutEngineError ? error.message : "We couldn't read this video.",
+      );
+    } finally {
+      if (probeAbortRef.current === controller) {
+        probeAbortRef.current = null;
+      }
+    }
   }, []);
 
+  const handleFileSelected = useCallback(
+    (file: File) => {
+      if (isTransitioning) return;
+
+      const validation = validateVideoFile(file);
+      if (!validation.valid) {
+        setUploadErrors(validation.errors);
+        return;
+      }
+
+      const isInitialEntry = selectedFile === null;
+      if (isInitialEntry) {
+        flipOriginRectRef.current = uploaderCardRef.current?.getBoundingClientRect() ?? null;
+        setReplaceCount(0);
+        setIsTransitioning(true);
+        if (transitionTimerRef.current !== null) {
+          window.clearTimeout(transitionTimerRef.current);
+        }
+        transitionTimerRef.current = window.setTimeout(() => {
+          setIsTransitioning(false);
+          transitionTimerRef.current = null;
+          if (previewViewportRef.current) {
+            previewViewportRef.current.style.transition = "";
+            previewViewportRef.current.style.transform = "";
+            previewViewportRef.current.style.transformOrigin = "";
+          }
+        }, 740);
+      } else {
+        flipOriginRectRef.current = null;
+        setReplaceCount((prev) => prev + 1);
+      }
+
+      probeAbortRef.current?.abort();
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+
+      const nextObjectUrl = URL.createObjectURL(file);
+      setUploadErrors([]);
+      setFileValidation(validation);
+      setMediaError(null);
+      setProbedMetadata(null);
+      setProbeError(null);
+      setProcessingProgress(null);
+      setArchiveResult(null);
+      setVideoInfo({
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: file.type,
+        container: detectVideoContainer(file),
+        durationSeconds: 0,
+        width: 0,
+        height: 0,
+        frameRate: null,
+        codec: null,
+        canPlay: false,
+      });
+      setIsLoadingMetadata(true);
+      setTrim({ startSeconds: 0, endSeconds: 0 });
+      setCurrentTime(0);
+      setSeekTarget(null);
+      setPreviewUrl(nextObjectUrl);
+      setSelectedFile(file);
+
+      // Automatically inspect full metadata via FFmpeg.wasm without requiring a click.
+      void startAutoProbe(file);
+    },
+    [isTransitioning, selectedFile, startAutoProbe],
+  );
+
   const handleClearFile = useCallback(() => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    if (flipRafRef.current !== null) {
+      window.cancelAnimationFrame(flipRafRef.current);
+      flipRafRef.current = null;
+    }
+    flipOriginRectRef.current = null;
+    setIsTransitioning(false);
+    setReplaceCount(0);
+    probeAbortRef.current?.abort();
+    probeAbortRef.current = null;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setSelectedFile(null);
@@ -166,8 +317,9 @@ export function FramecutWorkspace() {
     setUploadErrors([]);
     setVideoInfo(null);
     setProbedMetadata(null);
+    setProbeStatus("idle");
+    setProbeError(null);
     setIsLoadingMetadata(false);
-    setIsProbing(false);
     setMediaError(null);
     setProcessingProgress(null);
     setArchiveResult(null);
@@ -175,6 +327,11 @@ export function FramecutWorkspace() {
     setCurrentTime(0);
     setSeekTarget(null);
   }, []);
+
+  const handleRetryProbe = useCallback(() => {
+    if (!selectedFile || isProcessing) return;
+    void startAutoProbe(selectedFile);
+  }, [isProcessing, selectedFile, startAutoProbe]);
 
   const handleMetadataLoaded = useCallback(
     (durationSeconds: number, width: number, height: number) => {
@@ -221,56 +378,6 @@ export function FramecutWorkspace() {
     handleSeek(nextTrim.startSeconds);
   }, [handleSeek, probedMetadata, videoInfo]);
 
-  const handleAnalyzeVideo = useCallback(async () => {
-    if (!selectedFile || isProcessing || isProbing) return;
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setIsProbing(true);
-    setProcessingProgress({
-      stage: "loading-engine",
-      percent: null,
-      processedFrames: 0,
-      message: "Initializing video engine...",
-    });
-
-    try {
-      const metadata = await probeVideoFileWithFFmpeg(
-        selectedFile,
-        setProcessingProgress,
-        controller.signal,
-      );
-      setProbedMetadata(metadata);
-      setProcessingProgress(null);
-      if (trim.endSeconds <= 0 && metadata.durationSeconds > 0) {
-        setTrim(getInitialTrim(metadata.durationSeconds));
-      }
-    } catch (error) {
-      if (error instanceof FramecutEngineError && error.code === "CANCELLED") {
-        setProcessingProgress({
-          stage: "cancelled",
-          percent: null,
-          processedFrames: 0,
-          message: "Video analysis cancelled.",
-        });
-      } else {
-        const message =
-          error instanceof FramecutEngineError
-            ? error.message
-            : "Could not inspect this video file.";
-        setProcessingProgress({
-          stage: "error",
-          percent: null,
-          processedFrames: 0,
-          message,
-        });
-      }
-    } finally {
-      setIsProbing(false);
-      abortControllerRef.current = null;
-    }
-  }, [isProcessing, isProbing, selectedFile, trim.endSeconds]);
-
   const handleExtractFrames = useCallback(async () => {
     if (!selectedFile || isProcessing) return;
 
@@ -283,6 +390,7 @@ export function FramecutWorkspace() {
       directHandle = pick?.handle ?? null;
     }
 
+    probeAbortRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setArchiveResult(null);
@@ -296,7 +404,11 @@ export function FramecutWorkspace() {
         directFileHandle: directHandle,
         signal: controller.signal,
         onProgress: setProcessingProgress,
-        onMetadataProbed: setProbedMetadata,
+        onMetadataProbed: (meta) => {
+          setProbedMetadata(meta);
+          setProbeStatus(deriveProbeStatus(meta));
+          setProbeError(null);
+        },
       });
       setArchiveResult(result);
     } catch (error) {
@@ -305,13 +417,13 @@ export function FramecutWorkspace() {
           stage: "cancelled",
           percent: null,
           processedFrames: 0,
-          message: "Extraction cancelled. Temporary files have been cleaned up.",
+          message: "Frame extraction stopped.",
         });
       } else {
         const message =
           error instanceof FramecutEngineError
             ? error.message
-            : "An unexpected error occurred during frame extraction.";
+            : "Something went wrong. Please try again.";
         setProcessingProgress({
           stage: "error",
           percent: null,
@@ -460,80 +572,52 @@ export function FramecutWorkspace() {
 
   const fileAndMetadataMessages = useMemo(() => {
     return {
-      errors: metadataValidation.errors,
-      warnings: [...fileValidation.warnings, ...metadataValidation.warnings],
+      errors: [...new Set(metadataValidation.errors)],
+      warnings: [...new Set([...fileValidation.warnings, ...metadataValidation.warnings])],
     };
   }, [fileValidation.warnings, metadataValidation.errors, metadataValidation.warnings]);
 
   return (
-    <main className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:py-6">
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]">
-        {/* Primary workspace column */}
-        <div className="flex min-w-0 flex-col gap-4">
-          {!selectedFile || !previewUrl ? (
-            <VideoUploader onFileSelected={handleFileSelected} errorMessages={uploadErrors} />
-          ) : (
-            <>
-              <VideoPreview
-                previewUrl={previewUrl}
-                file={selectedFile}
-                videoInfo={videoInfo}
-                probedMetadata={probedMetadata}
-                isLoadingMetadata={isLoadingMetadata}
-                isProcessing={isProcessing}
-                mediaError={mediaError}
-                seekTarget={seekTarget}
-                onMetadataLoaded={handleMetadataLoaded}
-                onMediaError={handleMediaError}
-                onTimeUpdate={setCurrentTime}
-                onReplaceFile={handleFileSelected}
-                onClearFile={handleClearFile}
-              />
+    <main
+      className={[
+        "workspace-stage-transition mx-auto w-full px-4 sm:px-6",
+        hasVideo
+          ? "max-w-[1320px] py-6 lg:py-8"
+          : "flex min-h-[calc(100vh-4rem)] max-w-[560px] items-center justify-center py-8",
+      ].join(" ")}
+    >
+      {!hasVideo ? (
+        <VideoUploader
+          cardRef={uploaderCardRef}
+          onFileSelected={handleFileSelected}
+          disabled={isTransitioning}
+          errorMessages={uploadErrors}
+        />
+      ) : (
+        <div className="grid w-full grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
+          {/* Left column: Open-canvas Video Preview -> Filename -> Trim -> Source details */}
+          <div className="min-w-0">
+            <VideoPreview
+              key="workspace-video-preview"
+              viewportRef={previewViewportRef}
+              isMorphing={isTransitioning}
+              replaceKey={replaceCount}
+              previewUrl={previewUrl}
+              file={selectedFile}
+              videoInfo={videoInfo}
+              probedMetadata={probedMetadata}
+              isLoadingMetadata={isLoadingMetadata}
+              isProcessing={isProcessing}
+              mediaError={mediaError}
+              seekTarget={seekTarget}
+              onMetadataLoaded={handleMetadataLoaded}
+              onMediaError={handleMediaError}
+              onTimeUpdate={setCurrentTime}
+              onReplaceFile={handleFileSelected}
+              onClearFile={handleClearFile}
+            />
 
-              {uploadErrors.length > 0 && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
-                >
-                  {uploadErrors.map((msg) => (
-                    <p key={msg}>{msg}</p>
-                  ))}
-                </div>
-              )}
-
-              {fileAndMetadataMessages.errors.length > 0 && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
-                >
-                  {fileAndMetadataMessages.errors.map((err) => (
-                    <p key={err}>{err}</p>
-                  ))}
-                </div>
-              )}
-
-              {fileAndMetadataMessages.warnings.length > 0 && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
-                  <AlertTriangle
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
-                    aria-hidden="true"
-                  />
-                  <div className="space-y-0.5">
-                    {fileAndMetadataMessages.warnings.map((warning) => (
-                      <p key={warning}>{warning}</p>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <SourceVideoInfo
-                videoInfo={videoInfo}
-                probedMetadata={probedMetadata}
-                isProbing={isProbing}
-                isProcessing={isProcessing}
-                onAnalyzeVideo={handleAnalyzeVideo}
-              />
-
+            <div className="anim-workspace-reveal">
               <TrimTimeline
                 durationSeconds={effectiveDuration}
                 trim={trim}
@@ -544,40 +628,82 @@ export function FramecutWorkspace() {
                 onSeek={handleSeek}
                 onReset={handleResetTrim}
               />
-            </>
-          )}
+            </div>
 
-          <ProcessingProgress progress={processingProgress} onCancel={handleCancelExtraction} />
-          <DownloadPanel
-            result={archiveResult}
-            onDownload={handleDownloadArchive}
-            onReset={handleResetExtraction}
-          />
-        </div>
+            {uploadErrors.length > 0 && (
+              <div
+                role="alert"
+                className="mt-4 rounded-[12px] border border-error-border bg-error-bg px-4 py-3 text-[12.5px] font-medium text-error-text"
+              >
+                {uploadErrors.map((msg, i) => (
+                  <p key={`${i}-${msg}`}>{msg}</p>
+                ))}
+              </div>
+            )}
 
-        {/* Sidebar settings column */}
-        <div className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-          <ExtractionSettings
-            value={extractionSettings}
-            fpsPreset={fpsPreset}
-            customFpsInput={customFpsInput}
-            fpsValidation={fpsValidation}
-            workspaceState={workspaceState}
-            videoInfo={videoInfo}
-            probedMetadata={probedMetadata}
-            trim={selectedFile && effectiveDuration > 0 ? trim : null}
-            isProcessing={isProcessing}
-            isProbing={isProbing}
-            canDirectSave={canDirectSave}
-            directSaveEnabled={directSaveEnabled}
-            onDirectSaveChange={setDirectSaveEnabled}
-            onChange={setExtractionSettings}
-            onFpsPresetChange={handleFpsPresetChange}
-            onCustomFpsInputChange={handleCustomFpsInputChange}
-            onExtract={handleExtractFrames}
-          />
+            {fileAndMetadataMessages.errors.length > 0 && (
+              <div
+                role="alert"
+                className="mt-4 rounded-[12px] border border-error-border bg-error-bg px-4 py-3 text-[12.5px] font-medium text-error-text"
+              >
+                {fileAndMetadataMessages.errors.map((err, i) => (
+                  <p key={`${i}-${err}`}>{err}</p>
+                ))}
+              </div>
+            )}
+
+            {fileAndMetadataMessages.warnings.length > 0 && (
+              <div className="mt-4 flex items-start gap-2 rounded-[12px] border border-warning-border bg-warning-bg px-4 py-3 text-[12.5px] font-medium text-warning-text">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <div className="space-y-0.5">
+                  {fileAndMetadataMessages.warnings.map((warning, i) => (
+                    <p key={`${i}-${warning}`}>{warning}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="anim-workspace-reveal-late">
+              <SourceVideoInfo
+                videoInfo={videoInfo}
+                probedMetadata={probedMetadata}
+                probeStatus={probeStatus}
+                probeError={probeError}
+                isProcessing={isProcessing}
+                onRetryProbe={handleRetryProbe}
+              />
+            </div>
+          </div>
+
+          {/* Sticky right column: slides in from right after video selection */}
+          <div className="anim-sidebar-enter min-w-0 lg:sticky lg:top-20 lg:self-start">
+            <ExtractionSettings
+              value={extractionSettings}
+              fpsPreset={fpsPreset}
+              customFpsInput={customFpsInput}
+              fpsValidation={fpsValidation}
+              workspaceState={workspaceState}
+              videoInfo={videoInfo}
+              probedMetadata={probedMetadata}
+              trim={effectiveDuration > 0 ? trim : null}
+              isProcessing={isProcessing}
+              isProbing={isProbing}
+              processingProgress={processingProgress}
+              archiveResult={archiveResult}
+              canDirectSave={canDirectSave}
+              directSaveEnabled={directSaveEnabled}
+              onDirectSaveChange={setDirectSaveEnabled}
+              onChange={setExtractionSettings}
+              onFpsPresetChange={handleFpsPresetChange}
+              onCustomFpsInputChange={handleCustomFpsInputChange}
+              onExtract={handleExtractFrames}
+              onCancelExtraction={handleCancelExtraction}
+              onDownloadArchive={handleDownloadArchive}
+              onResetExtraction={handleResetExtraction}
+            />
+          </div>
         </div>
-      </div>
+      )}
     </main>
   );
 }

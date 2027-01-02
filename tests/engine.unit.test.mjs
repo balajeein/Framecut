@@ -233,7 +233,8 @@ await test("Validation accepts >5 min video, rejects >60 FPS, warns VFR nominal>
     isVariableFrameRate: true,
   });
   assert.equal(vfrNominalHigh.valid, true);
-  assert.ok(vfrNominalHigh.warnings.length >= 2);
+  assert.equal(vfrNominalHigh.warnings.length, 1);
+  assert.equal(new Set(vfrNominalHigh.warnings).size, vfrNominalHigh.warnings.length);
 });
 
 console.log("\n=== Trimmer & Args Tests ===");

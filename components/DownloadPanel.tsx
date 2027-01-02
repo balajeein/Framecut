@@ -1,16 +1,22 @@
 "use client";
 
-import { Archive, CheckCircle2, Download, RotateCcw } from "lucide-react";
+import { CheckCircle2, Download, RotateCcw } from "lucide-react";
 import { formatBytes } from "@/lib/file-utils";
 import type { ExtractionArchiveResult } from "@/types/video";
 
 export interface DownloadPanelProps {
   result: ExtractionArchiveResult | null;
+  compact?: boolean;
   onDownload?: () => void;
   onReset?: () => void;
 }
 
-export function DownloadPanel({ result, onDownload, onReset }: DownloadPanelProps) {
+export function DownloadPanel({
+  result,
+  compact = false,
+  onDownload,
+  onReset,
+}: DownloadPanelProps) {
   if (!result) {
     return null;
   }
@@ -18,44 +24,46 @@ export function DownloadPanel({ result, onDownload, onReset }: DownloadPanelProp
   return (
     <section
       aria-label="Download extracted frames archive"
-      className="flex flex-col gap-3 rounded-xl border border-emerald-500/30 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+      className={[
+        "rounded-[12px] border border-success-border bg-success-bg",
+        compact
+          ? "space-y-3 p-3.5"
+          : "flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between",
+      ].join(" ")}
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-          {result.savedDirectlyToDisk ? (
-            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-          ) : (
-            <Archive className="h-5 w-5" aria-hidden="true" />
-          )}
-        </div>
+      <div className="flex min-w-0 items-start gap-2.5">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-text-primary">{result.archiveFileName}</p>
-          <p className="font-mono text-xs text-text-secondary tabular-nums">
+          <p className="truncate text-[12.5px] font-semibold text-ink">{result.archiveFileName}</p>
+          <p className="font-mono text-[11.5px] text-success-text tabular-nums">
             {result.frameCount.toLocaleString("en-US")} frames · {formatBytes(result.sizeBytes)}
-            {result.savedDirectlyToDisk ? " · Saved to disk" : ""}
+            {result.savedDirectlyToDisk ? " · Saved" : ""}
           </p>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        {onReset && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-surface-elevated px-3 py-2 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Extract Again
-          </button>
-        )}
+      <div className={compact ? "flex items-center gap-2" : "flex shrink-0 items-center gap-2"}>
         {!result.savedDirectlyToDisk && result.blob && (
           <button
             type="button"
             onClick={onDownload}
-            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className={[
+              "kb-btn-dark inline-flex h-9 items-center justify-center gap-1.5 px-4 text-[12px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+              compact ? "flex-1" : "",
+            ].join(" ")}
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Download ZIP
+          </button>
+        )}
+        {onReset && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="kb-btn-key inline-flex h-9 items-center justify-center gap-1 px-3 text-[12px] font-semibold"
+          >
+            <RotateCcw className="h-3 w-3 text-ink-secondary" aria-hidden="true" />
+            Reset
           </button>
         )}
       </div>

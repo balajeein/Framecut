@@ -106,17 +106,11 @@ export async function extractFrames(
 
   const trimDuration = trim.endSeconds - trim.startSeconds;
   if (trimDuration <= 0) {
-    throw new FramecutEngineError(
-      "INVALID_TRIM",
-      "Selected trim segment must have a positive duration.",
-    );
+    throw new FramecutEngineError("INVALID_TRIM", "Please check your start and end times.");
   }
 
   if (trimDuration > VIDEO_CONSTRAINTS.MAX_TRIM_DURATION_SECONDS + 0.001) {
-    throw new FramecutEngineError(
-      "TRIM_TOO_LONG",
-      `Selected segment exceeds the ${VIDEO_CONSTRAINTS.MAX_TRIM_DURATION_SECONDS / 60}-minute limit.`,
-    );
+    throw new FramecutEngineError("TRIM_TOO_LONG", "Choose a part up to 5 minutes long.");
   }
 
   const requestedFps = settings.extractionFps ?? null;
@@ -126,10 +120,7 @@ export async function extractFrames(
       requestedFps < VIDEO_CONSTRAINTS.MIN_EXTRACTION_FPS ||
       requestedFps > VIDEO_CONSTRAINTS.MAX_FRAME_RATE)
   ) {
-    throw new FramecutEngineError(
-      "INVALID_FPS",
-      `Extraction FPS must be between ${VIDEO_CONSTRAINTS.MIN_EXTRACTION_FPS} and ${VIDEO_CONSTRAINTS.MAX_FRAME_RATE}.`,
-    );
+    throw new FramecutEngineError("INVALID_FPS", "Choose a number between 1 and 60.");
   }
 
   const batches = planTrimBatches(trim, {
@@ -138,7 +129,7 @@ export async function extractFrames(
   });
 
   if (batches.length === 0) {
-    throw new FramecutEngineError("INVALID_TRIM", "No extraction batches could be planned.");
+    throw new FramecutEngineError("INVALID_TRIM", "Please check your start and end times.");
   }
 
   const estimate = estimateSampledOutput(
@@ -196,7 +187,7 @@ export async function extractFrames(
 
   for (let bIdx = 0; bIdx < batches.length; bIdx += 1) {
     if (signal?.aborted) {
-      throw new FramecutEngineError("CANCELLED", "Extraction cancelled by user.");
+      throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
     }
 
     const batch = batches[bIdx]!;
@@ -205,10 +196,8 @@ export async function extractFrames(
 
     reportProgress(
       batches.length > 1
-        ? `Extracting frames (batch ${bIdx + 1} of ${batches.length})...`
-        : requestedFps !== null
-          ? `Sampling frames at ${requestedFps} FPS...`
-          : "Extracting frames...",
+        ? `Extracting frames (${bIdx + 1} of ${batches.length})...`
+        : "Extracting frames...",
       bIdx / batches.length,
     );
 
@@ -234,12 +223,12 @@ export async function extractFrames(
         ffmpeg.off("log", onScanLog);
 
         if (signal?.aborted) {
-          throw new FramecutEngineError("CANCELLED", "Extraction cancelled by user.");
+          throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
         }
         if (scanCode !== 0) {
           throw new FramecutEngineError(
             "EXTRACTION_FAILED",
-            "FFmpeg could not read source frame timestamps for this segment.",
+            "We couldn't read this video.",
             `timestamp scan exited with code ${scanCode}`,
           );
         }
@@ -318,13 +307,13 @@ export async function extractFrames(
       ffmpeg.off("log", onLog);
 
       if (signal?.aborted) {
-        throw new FramecutEngineError("CANCELLED", "Extraction cancelled by user.");
+        throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
       }
 
       if (exitCode !== 0) {
         throw new FramecutEngineError(
           "EXTRACTION_FAILED",
-          "FFmpeg failed to extract frames from this video segment. The codec may be unsupported or the file may be corrupted.",
+          "We couldn't extract frames from this video.",
           `ffmpeg exited with code ${exitCode}`,
         );
       }
@@ -342,7 +331,7 @@ export async function extractFrames(
       if (capturedPts.length !== fileNames.length) {
         throw new FramecutEngineError(
           "TIMESTAMP_MISMATCH",
-          "Decoded frame count did not match timestamp metadata. Please report this video sample.",
+          "Something went wrong. Please try again.",
           `batch ${batch.index}: files=${fileNames.length}, pts=${capturedPts.length}`,
         );
       }
@@ -351,7 +340,7 @@ export async function extractFrames(
 
       for (let i = 0; i < fileNames.length; i += 1) {
         if (signal?.aborted) {
-          throw new FramecutEngineError("CANCELLED", "Extraction cancelled by user.");
+          throw new FramecutEngineError("CANCELLED", "Frame extraction stopped.");
         }
 
         const sourcePts = capturedPts[i]!;
@@ -369,7 +358,7 @@ export async function extractFrames(
         if (totalFrames >= VIDEO_CONSTRAINTS.MAX_EXTRACTED_FRAMES) {
           throw new FramecutEngineError(
             "FRAME_LIMIT_EXCEEDED",
-            `Extraction stopped at the maximum limit of ${VIDEO_CONSTRAINTS.MAX_EXTRACTED_FRAMES.toLocaleString("en-US")} frames.`,
+            "Too many frames. Choose a shorter part.",
           );
         }
 
@@ -401,9 +390,7 @@ export async function extractFrames(
       }
 
       reportProgress(
-        batches.length > 1
-          ? `Extracted ${totalFrames.toLocaleString("en-US")} frames (batch ${bIdx + 1}/${batches.length})...`
-          : `Extracted ${totalFrames.toLocaleString("en-US")} frames...`,
+        `${totalFrames.toLocaleString("en-US")} frames saved so far.`,
         (bIdx + 1) / batches.length,
       );
     } catch (error) {
@@ -418,7 +405,7 @@ export async function extractFrames(
   if (totalFrames === 0) {
     throw new FramecutEngineError(
       "NO_FRAMES_EXTRACTED",
-      "No video frames were found inside the selected trim segment. Try adjusting the start and end times.",
+      "No frames found here. Try a different part of the video.",
     );
   }
 

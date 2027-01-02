@@ -92,20 +92,13 @@ export function parseFFprobeJson(
   try {
     parsed = JSON.parse(jsonText) as RawFFprobeOutput;
   } catch (err) {
-    throw new FramecutEngineError(
-      "PROBE_FAILED",
-      "Could not parse video metadata. The file may be corrupted or unsupported.",
-      String(err),
-    );
+    throw new FramecutEngineError("PROBE_FAILED", "We couldn't read this video.", String(err));
   }
 
   const streams = parsed.streams ?? [];
   const videoStream = streams.find((s) => s.codec_type === "video");
   if (!videoStream) {
-    throw new FramecutEngineError(
-      "NO_VIDEO_STREAM",
-      "No video stream was found in this file. Please upload a valid video.",
-    );
+    throw new FramecutEngineError("NO_VIDEO_STREAM", "This file doesn't look like a video.");
   }
 
   const audioStream = streams.find((s) => s.codec_type === "audio");
@@ -196,7 +189,7 @@ export async function probeVideo(
     if (exitCode !== 0) {
       throw new FramecutEngineError(
         "PROBE_FAILED",
-        "Unable to inspect this video file. It may be corrupted or use an unsupported codec.",
+        "We couldn't read this video.",
         `ffprobe exited with code ${exitCode}`,
       );
     }

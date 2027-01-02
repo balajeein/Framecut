@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type ChangeEvent } from "react";
-import { AlertTriangle, FileVideo, RefreshCw } from "lucide-react";
-import { formatBytes, formatDuration } from "@/lib/file-utils";
+import { useEffect, useRef, type ChangeEvent, type RefObject } from "react";
+import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
+import { formatBytes } from "@/lib/file-utils";
 import { VIDEO_CONSTRAINTS, type BrowserVideoInfo, type VideoMetadata } from "@/types/video";
 
 export interface VideoPreviewProps {
@@ -10,10 +10,14 @@ export interface VideoPreviewProps {
   file: File;
   videoInfo: BrowserVideoInfo | null;
   probedMetadata: VideoMetadata | null;
-  isLoadingMetadata: boolean;
+  isLoadingMetadata?: boolean;
   isProcessing?: boolean;
   mediaError: string | null;
   seekTarget: { time: number; seq: number } | null;
+  embedded?: boolean;
+  viewportRef?: RefObject<HTMLDivElement | null>;
+  isMorphing?: boolean;
+  replaceKey?: number;
   onMetadataLoaded: (durationSeconds: number, width: number, height: number) => void;
   onMediaError: (message: string) => void;
   onTimeUpdate: (currentTime: number) => void;
@@ -31,10 +35,13 @@ export function VideoPreview({
   file,
   videoInfo,
   probedMetadata,
-  isLoadingMetadata,
+  isLoadingMetadata = false,
   isProcessing = false,
   mediaError,
   seekTarget,
+  viewportRef,
+  isMorphing = false,
+  replaceKey = 0,
   onMetadataLoaded,
   onMediaError,
   onTimeUpdate,
@@ -60,9 +67,7 @@ export function VideoPreview({
   };
 
   const handleError = () => {
-    onMediaError(
-      "This browser could not decode the selected video for preview. Common causes include unsupported codecs (e.g., H.265/HEVC or certain MKV streams). Click Inspect with FFmpeg below to analyze and prepare it locally.",
-    );
+    onMediaError("This video can't be previewed here.");
   };
 
   const handleReplaceChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -78,115 +83,96 @@ export function VideoPreview({
     videoInfo?.container ||
     "video"
   ).toUpperCase();
-  const displayWidth = probedMetadata?.width || videoInfo?.width || 0;
-  const displayHeight = probedMetadata?.height || videoInfo?.height || 0;
-  const displayDuration = probedMetadata?.durationSeconds || videoInfo?.durationSeconds || 0;
-  const displayFps = probedMetadata?.frameRate ?? videoInfo?.frameRate ?? null;
-
-  const resolutionLabel =
-    displayWidth > 0 && displayHeight > 0
-      ? `${displayWidth} × ${displayHeight}`
-      : isLoadingMetadata
-        ? "Reading..."
-        : "Unavailable";
-  const durationLabel =
-    displayDuration > 0
-      ? formatDuration(displayDuration)
-      : isLoadingMetadata
-        ? "Reading..."
-        : "Unavailable";
-  const fpsLabel =
-    displayFps !== null
-      ? `${displayFps.toFixed(displayFps % 1 === 0 ? 0 : 2)} FPS${probedMetadata?.isVariableFrameRate ? " (VFR)" : ""}`
-      : "Unknown";
 
   return (
-    <section
-      aria-label="Video preview"
-      className="overflow-hidden rounded-xl border border-border-subtle bg-surface"
-    >
-      {/* Preview viewport */}
-      <div className="relative flex aspect-video w-full items-center justify-center bg-black">
+    <section aria-label="Video preview" className="w-full" aria-busy={isLoadingMetadata}>
+      {/* Floating mac-window viewport */}
+      <div
+        ref={viewportRef}
+        className="shadow-kb-window relative flex aspect-video max-h-[480px] w-full items-center justify-center overflow-hidden rounded-[18px] bg-[#1a1a1a] will-change-transform"
+      >
+        {isMorphing && (
+          <div
+            aria-hidden="true"
+            className="anim-flip-ghost pointer-events-none absolute inset-0 z-20 rounded-[18px] border-2 border-dashed border-[#d6d6d6] bg-paper-card"
+          />
+        )}
         {mediaError ? (
           <div className="flex max-w-md flex-col items-center gap-3 px-6 py-8 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400">
-              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <AlertTriangle className="h-5 w-5 text-[#e8b44c]" aria-hidden="true" />
             <div className="space-y-1">
-              <h3 className="text-sm font-medium text-text-primary">Preview unavailable</h3>
-              <p className="text-xs leading-relaxed text-text-secondary">{mediaError}</p>
+              <h3 className="text-[14px] font-semibold text-white">Preview unavailable</h3>
+              <p className="text-[12.5px] leading-relaxed text-[#c9cdc2]">{mediaError}</p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button
                 type="button"
                 disabled={isProcessing}
                 onClick={() => replaceInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-4 text-[12px] font-semibold text-ink transition-opacity hover:opacity-90 disabled:opacity-50"
               >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Choose Another Video
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                Replace Video
               </button>
               <button
                 type="button"
                 disabled={isProcessing}
                 onClick={onClearFile}
-                className="rounded-md border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary disabled:opacity-50"
+                className="h-8 rounded-full bg-white/14 px-4 text-[12px] font-medium text-white transition-colors hover:bg-white/22 disabled:opacity-50"
               >
-                Remove
+                Remove Video
               </button>
             </div>
           </div>
         ) : (
-          <video
-            ref={videoRef}
-            key={previewUrl}
-            src={previewUrl}
-            controls
-            playsInline
-            preload="metadata"
-            onLoadedMetadata={handleLoadedMetadata}
-            onError={handleError}
-            onTimeUpdate={(event) => onTimeUpdate(event.currentTarget.currentTime)}
-            onSeeked={(event) => onTimeUpdate(event.currentTarget.currentTime)}
-            className="h-full w-full object-contain"
-          />
+          <>
+            <video
+              ref={videoRef}
+              key={previewUrl}
+              src={previewUrl}
+              controls
+              playsInline
+              preload="metadata"
+              onLoadedMetadata={handleLoadedMetadata}
+              onError={handleError}
+              onTimeUpdate={(event) => onTimeUpdate(event.currentTarget.currentTime)}
+              onSeeked={(event) => onTimeUpdate(event.currentTarget.currentTime)}
+              className={[
+                "h-full w-full object-contain",
+                replaceKey > 0 ? "anim-preview-replace" : "",
+              ].join(" ")}
+            />
+
+            {isLoadingMetadata && (
+              <div
+                aria-live="polite"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#1a1a1a]/55"
+              >
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/60 bg-paper-card/95 px-4 py-1.5 text-[12px] font-semibold text-ink shadow-kb-sm backdrop-blur-md">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" aria-hidden="true" />
+                  Loading video...
+                </span>
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* File header & metadata bar */}
-      <div className="flex flex-col gap-3 border-t border-border-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-text-secondary">
-            <FileVideo className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate text-sm font-medium text-text-primary" title={file.name}>
-                {file.name}
-              </p>
-              <span className="shrink-0 rounded border border-border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-secondary">
-                {containerLabel}
-              </span>
-              {probedMetadata?.codec && (
-                <span className="shrink-0 rounded border border-border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-muted uppercase">
-                  {probedMetadata.codec}
-                </span>
-              )}
-              {probedMetadata?.isVariableFrameRate && (
-                <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-300">
-                  VFR
-                </span>
-              )}
-            </div>
-            <p className="font-mono text-xs text-text-muted tabular-nums">
-              {formatBytes(file.size)}
-              {probedMetadata?.pixelFormat ? ` · ${probedMetadata.pixelFormat}` : ""}
-              {!probedMetadata?.pixelFormat && file.type ? ` · ${file.type}` : ""}
-            </p>
-          </div>
+      {/* Crisp filename bar directly below video */}
+      <div className="anim-workspace-meta mt-5 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1
+            className="font-display truncate text-[20px] font-extrabold tracking-[-0.02em] text-ink sm:text-[22px]"
+            title={file.name}
+          >
+            {file.name}
+          </h1>
+          <p className="mt-0.5 font-mono text-[12px] text-ink-muted tabular-nums">
+            {containerLabel} · {formatBytes(file.size)}
+          </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="shrink-0">
           <input
             ref={replaceInputRef}
             type="file"
@@ -201,47 +187,13 @@ export function VideoPreview({
             type="button"
             disabled={isProcessing}
             onClick={() => replaceInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45"
+            className="kb-btn-key inline-flex h-8.5 items-center gap-1.5 px-3.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RefreshCw className="h-3 w-3 text-ink-secondary" aria-hidden="true" />
             Replace Video
           </button>
         </div>
       </div>
-
-      {/* Technical metadata metrics */}
-      <dl className="grid grid-cols-3 divide-x divide-border-subtle border-t border-border-subtle bg-canvas/40 text-xs">
-        <div className="px-4 py-2.5">
-          <dt className="text-[11px] font-medium tracking-wide text-text-muted uppercase">
-            Duration
-          </dt>
-          <dd className="mt-0.5 font-mono text-text-primary tabular-nums">{durationLabel}</dd>
-        </div>
-        <div className="px-4 py-2.5">
-          <dt className="text-[11px] font-medium tracking-wide text-text-muted uppercase">
-            Resolution
-          </dt>
-          <dd className="mt-0.5 font-mono text-text-primary tabular-nums">{resolutionLabel}</dd>
-        </div>
-        <div className="px-4 py-2.5">
-          <dt className="text-[11px] font-medium tracking-wide text-text-muted uppercase">
-            Frame Rate
-          </dt>
-          <dd
-            className={[
-              "mt-0.5 font-mono tabular-nums",
-              displayFps !== null ? "text-text-primary" : "text-text-secondary",
-            ].join(" ")}
-            title={
-              probedMetadata
-                ? `Nominal: ${probedMetadata.nominalFrameRate?.toFixed(3) ?? "unknown"} FPS · Average: ${probedMetadata.averageFrameRate?.toFixed(3) ?? "unknown"} FPS`
-                : "Click Analyze Video or Extract Frames to probe exact FPS using FFmpeg.wasm."
-            }
-          >
-            {fpsLabel}
-          </dd>
-        </div>
-      </dl>
     </section>
   );
 }

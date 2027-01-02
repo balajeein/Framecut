@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { AlertCircle, AlertTriangle, RotateCcw, Scissors } from "lucide-react";
+import { AlertCircle, AlertTriangle, RotateCcw } from "lucide-react";
 import { formatDuration, formatTimestamp, parseTimestamp } from "@/lib/file-utils";
 import { VIDEO_CONSTRAINTS, type TrimSettings, type ValidationResult } from "@/types/video";
 
@@ -18,6 +18,7 @@ export interface TrimTimelineProps {
   currentTime: number;
   disabled?: boolean;
   validation: ValidationResult;
+  embedded?: boolean;
   onTrimChange: (trim: TrimSettings) => void;
   onSeek: (timeSeconds: number) => void;
   onReset: () => void;
@@ -80,7 +81,6 @@ export function TrimTimeline({
   const applyDraggedStart = useCallback(
     (rawTime: number) => {
       const maxStart = Math.max(0, trim.endSeconds - effectiveMinGap);
-      // Enforce max 5-minute window while dragging start handle.
       const minStart = Math.max(0, trim.endSeconds - maxTrim);
       const nextStart = roundMs(clamp(rawTime, minStart, maxStart));
       onTrimChange({ startSeconds: nextStart, endSeconds: trim.endSeconds });
@@ -92,7 +92,6 @@ export function TrimTimeline({
   const applyDraggedEnd = useCallback(
     (rawTime: number) => {
       const minEnd = Math.min(safeDuration, trim.startSeconds + effectiveMinGap);
-      // Enforce max 5-minute window while dragging end handle.
       const maxEnd = Math.min(safeDuration, trim.startSeconds + maxTrim);
       const nextEnd = roundMs(clamp(rawTime, minEnd, maxEnd));
       onTrimChange({ startSeconds: trim.startSeconds, endSeconds: nextEnd });
@@ -168,7 +167,7 @@ export function TrimTimeline({
     setStartDraft(value);
     const parsed = parseTimestamp(value);
     if (parsed === null) {
-      setStartInputError("Use MM:SS.mmm or seconds");
+      setStartInputError("Use MM:SS.mmm");
       return;
     }
     setStartInputError(null);
@@ -179,7 +178,7 @@ export function TrimTimeline({
     setEndDraft(value);
     const parsed = parseTimestamp(value);
     if (parsed === null) {
-      setEndInputError("Use MM:SS.mmm or seconds");
+      setEndInputError("Use MM:SS.mmm");
       return;
     }
     setEndInputError(null);
@@ -191,7 +190,6 @@ export function TrimTimeline({
     const clampedStart = roundMs(
       clamp(currentTime, 0, Math.max(0, safeDuration - effectiveMinGap)),
     );
-    // Keep end valid if user sets In past End.
     const nextEnd =
       clampedStart >= trim.endSeconds
         ? roundMs(Math.min(safeDuration, clampedStart + maxTrim))
@@ -223,71 +221,35 @@ export function TrimTimeline({
   const hasErrors = !validation.valid || Boolean(startInputError) || Boolean(endInputError);
 
   return (
-    <section
-      aria-label="Trim timeline"
-      className="rounded-xl border border-border-subtle bg-surface p-4"
-    >
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-        <div className="flex items-center gap-2">
-          <Scissors className="h-4 w-4 text-text-secondary" aria-hidden="true" />
-          <h2 className="text-sm font-medium text-text-primary">Trim Segment</h2>
-          <span className="rounded border border-border-subtle bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-text-muted">
-            Max {maxTrim / 60}:00
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <section aria-label="Trim timeline" className="mt-6 border-t border-hairline pt-5">
+      {/* Header row */}
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-3">
+          <h2 className="text-[13.5px] font-semibold text-ink">Trim Video</h2>
           <span
             className={[
-              "rounded-md border px-2 py-0.5 font-mono text-xs tabular-nums",
-              hasErrors
-                ? "border-red-500/40 bg-red-500/10 text-red-300"
-                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+              "font-mono text-[12px] font-medium tabular-nums",
+              hasErrors ? "text-error-text" : "text-ink-secondary",
             ].join(" ")}
           >
-            Selected: {formatTimestamp(selectedDuration)}
+            {formatTimestamp(selectedDuration)} selected
           </span>
-          <button
-            type="button"
-            disabled={disabled || safeDuration <= 0}
-            onClick={onReset}
-            className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            title="Reset trim selection"
-          >
-            <RotateCcw className="h-3 w-3" aria-hidden="true" />
-            Reset
-          </button>
+          <span className="hidden text-[12px] text-ink-muted sm:inline">max 5:00</span>
         </div>
-      </div>
 
-      {/* Ruler labels */}
-      <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-text-muted tabular-nums">
-        {ticks.length > 0 ? (
-          ticks.map((tick, index) => (
-            <span
-              key={tick.percent}
-              className={
-                index === 0
-                  ? "text-left"
-                  : index === ticks.length - 1
-                    ? "text-right"
-                    : "hidden sm:inline"
-              }
-            >
-              {tick.label}
-            </span>
-          ))
-        ) : (
-          <>
-            <span>00:00</span>
-            <span>00:00</span>
-          </>
-        )}
+        <button
+          type="button"
+          disabled={disabled || safeDuration <= 0}
+          onClick={onReset}
+          className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+          Reset
+        </button>
       </div>
 
       {/* Interactive timeline track */}
-      <div className="relative px-2 py-2 select-none">
+      <div className="relative px-1.5 py-2 select-none">
         <div
           ref={trackRef}
           onPointerDown={handlePointerDown("playhead")}
@@ -295,40 +257,40 @@ export function TrimTimeline({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           className={[
-            "relative h-14 w-full touch-none rounded-lg border border-border-subtle bg-canvas",
+            "relative h-11 w-full touch-none rounded-[12px] border border-hairline bg-[#eaeaea] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]",
             disabled || safeDuration <= 0 ? "cursor-not-allowed opacity-50" : "cursor-crosshair",
           ].join(" ")}
         >
-          {/* Subtle ruler tick marks */}
-          <div className="pointer-events-none absolute inset-0 flex justify-between px-0.5">
+          {/* Quiet ruler ticks */}
+          <div className="pointer-events-none absolute inset-0 flex justify-between px-1">
             {Array.from({ length: 25 }, (_, i) => (
               <div
                 key={i}
                 className={[
-                  "w-px self-start bg-border-subtle",
-                  i % 4 === 0 ? "h-3 bg-border-strong" : "h-1.5",
+                  "w-px self-start",
+                  i % 4 === 0 ? "h-2.5 bg-hairline-strong" : "h-1.5 bg-hairline",
                 ].join(" ")}
               />
             ))}
           </div>
 
-          {/* Unselected dimmed regions */}
+          {/* Unselected subtle dim */}
           <div
-            className="pointer-events-none absolute inset-y-0 left-0 rounded-l-lg bg-black/55"
+            className="pointer-events-none absolute inset-y-0 left-0 rounded-l-[10px] bg-ink/5"
             style={{ width: `${startPercent}%` }}
           />
           <div
-            className="pointer-events-none absolute inset-y-0 right-0 rounded-r-lg bg-black/55"
+            className="pointer-events-none absolute inset-y-0 right-0 rounded-r-[10px] bg-ink/5"
             style={{ width: `${Math.max(0, 100 - endPercent)}%` }}
           />
 
-          {/* Selected region highlight */}
+          {/* Selected botanical green band */}
           <div
             className={[
               "pointer-events-none absolute inset-y-0 border-y-2 transition-colors",
               exceedsMax || !validation.valid
-                ? "border-red-500 bg-red-500/15"
-                : "border-accent bg-accent/15",
+                ? "border-error-text bg-error-bg/90"
+                : "border-brand bg-brand-surface",
             ].join(" ")}
             style={{
               left: `${startPercent}%`,
@@ -336,13 +298,13 @@ export function TrimTimeline({
             }}
           />
 
-          {/* Playhead line */}
+          {/* Crisp ink playhead */}
           {safeDuration > 0 && (
             <div
-              className="pointer-events-none absolute -top-1.5 -bottom-1.5 z-10 w-0.5 bg-zinc-100"
+              className="pointer-events-none absolute -top-1.5 -bottom-1.5 z-10 w-0.5 rounded-full bg-ink"
               style={{ left: `${playheadPercent}%` }}
             >
-              <div className="absolute -top-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 rounded-[1px] bg-zinc-100" />
+              <div className="absolute -top-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-ink" />
             </div>
           )}
 
@@ -363,13 +325,11 @@ export function TrimTimeline({
             onKeyDown={handleHandleKeyDown("start")}
             style={{ left: `${startPercent}%` }}
             className={[
-              "absolute inset-y-0 z-20 flex w-4 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center rounded-l-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
-              exceedsMax || !validation.valid
-                ? "bg-red-500 text-white"
-                : "bg-accent text-white hover:bg-accent-hover",
+              "absolute inset-y-0 z-20 flex w-3 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[5px] shadow-kb-sm transition-transform hover:scale-x-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand",
+              exceedsMax || !validation.valid ? "bg-error-text" : "bg-ink",
             ].join(" ")}
           >
-            <span className="h-5 w-0.5 rounded-full bg-white/85" aria-hidden="true" />
+            <span className="h-4 w-0.5 rounded-full bg-white/85" aria-hidden="true" />
           </button>
 
           {/* End handle */}
@@ -389,34 +349,54 @@ export function TrimTimeline({
             onKeyDown={handleHandleKeyDown("end")}
             style={{ left: `${endPercent}%` }}
             className={[
-              "absolute inset-y-0 z-20 flex w-4 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center rounded-r-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-canvas",
-              exceedsMax || !validation.valid
-                ? "bg-red-500 text-white"
-                : "bg-accent text-white hover:bg-accent-hover",
+              "absolute inset-y-0 z-20 flex w-3 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[5px] shadow-kb-sm transition-transform hover:scale-x-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand",
+              exceedsMax || !validation.valid ? "bg-error-text" : "bg-ink",
             ].join(" ")}
           >
-            <span className="h-5 w-0.5 rounded-full bg-white/85" aria-hidden="true" />
+            <span className="h-4 w-0.5 rounded-full bg-white/85" aria-hidden="true" />
           </button>
+        </div>
+
+        {/* Ruler labels underneath */}
+        <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-ink-muted tabular-nums">
+          {ticks.length > 0 ? (
+            ticks.map((tick, index) => (
+              <span
+                key={tick.percent}
+                className={
+                  index === 0
+                    ? "text-left"
+                    : index === ticks.length - 1
+                      ? "text-right"
+                      : "hidden sm:inline"
+                }
+              >
+                {tick.label}
+              </span>
+            ))
+          ) : (
+            <>
+              <span>00:00</span>
+              <span>00:00</span>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Precise timestamp inputs + Set In/Out controls */}
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="trim-start-input"
-              className="text-[11px] font-medium tracking-wide text-text-secondary uppercase"
-            >
+      {/* Inline timestamp inputs */}
+      <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-[156px_156px_1fr] sm:items-end">
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor="trim-start-input" className="text-[11.5px] font-medium text-ink-muted">
               Start Time
             </label>
             <button
               type="button"
               disabled={disabled || safeDuration <= 0}
               onClick={handleSetIn}
-              className="text-[11px] font-medium text-accent transition-colors hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+              className="text-[11.5px] font-medium text-ink-secondary underline decoration-hairline-strong underline-offset-2 transition-colors hover:text-brand disabled:opacity-40"
             >
-              Set from playhead
+              Use playhead
             </button>
           </div>
           <input
@@ -433,28 +413,25 @@ export function TrimTimeline({
             onChange={(event) => handleStartInputChange(event.target.value)}
             placeholder="00:00.000"
             className={[
-              "w-full rounded-md border bg-canvas px-3 py-1.5 font-mono text-sm text-text-primary tabular-nums placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50",
-              startInputError ? "border-red-500/60" : "border-border-strong",
+              "w-full rounded-[8px] border bg-paper-card px-3 py-1.5 font-mono text-[13px] font-medium text-ink tabular-nums placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50",
+              startInputError ? "border-error-text" : "border-hairline-strong",
             ].join(" ")}
           />
-          {startInputError && <p className="text-[11px] text-red-400">{startInputError}</p>}
+          {startInputError && <p className="mt-1 text-[11px] text-error-text">{startInputError}</p>}
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="trim-end-input"
-              className="text-[11px] font-medium tracking-wide text-text-secondary uppercase"
-            >
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor="trim-end-input" className="text-[11.5px] font-medium text-ink-muted">
               End Time
             </label>
             <button
               type="button"
               disabled={disabled || safeDuration <= 0}
               onClick={handleSetOut}
-              className="text-[11px] font-medium text-accent transition-colors hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+              className="text-[11.5px] font-medium text-ink-secondary underline decoration-hairline-strong underline-offset-2 transition-colors hover:text-brand disabled:opacity-40"
             >
-              Set from playhead
+              Use playhead
             </button>
           </div>
           <input
@@ -471,47 +448,38 @@ export function TrimTimeline({
             onChange={(event) => handleEndInputChange(event.target.value)}
             placeholder="00:10.000"
             className={[
-              "w-full rounded-md border bg-canvas px-3 py-1.5 font-mono text-sm text-text-primary tabular-nums placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50",
-              endInputError ? "border-red-500/60" : "border-border-strong",
+              "w-full rounded-[8px] border bg-paper-card px-3 py-1.5 font-mono text-[13px] font-medium text-ink tabular-nums placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50",
+              endInputError ? "border-error-text" : "border-hairline-strong",
             ].join(" ")}
           />
-          {endInputError && <p className="text-[11px] text-red-400">{endInputError}</p>}
+          {endInputError && <p className="mt-1 text-[11px] text-error-text">{endInputError}</p>}
         </div>
 
-        <div className="flex flex-col justify-end rounded-md border border-border-subtle bg-canvas/60 px-3 py-1.5 text-xs">
-          <span className="text-[10px] font-medium tracking-wide text-text-muted uppercase">
-            Playhead
-          </span>
-          <span className="font-mono text-text-secondary tabular-nums">
-            {formatTimestamp(currentTime)}
-          </span>
-        </div>
+        <p className="hidden pb-2 text-right font-mono text-[12px] text-ink-muted tabular-nums sm:block">
+          Playhead {formatTimestamp(currentTime)}
+        </p>
       </div>
 
-      {/* Validation feedback */}
       {validation.errors.length > 0 && (
         <div
           role="alert"
-          className="mt-3 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+          className="mt-3 flex items-start gap-2 rounded-[10px] border border-error-border bg-error-bg px-3.5 py-2.5 text-[12px] font-medium text-error-text"
         >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <div className="space-y-0.5">
-            {validation.errors.map((err) => (
-              <p key={err}>{err}</p>
+            {validation.errors.map((err, i) => (
+              <p key={`${i}-${err}`}>{err}</p>
             ))}
           </div>
         </div>
       )}
 
       {validation.errors.length === 0 && validation.warnings.length > 0 && (
-        <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-          <AlertTriangle
-            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
-            aria-hidden="true"
-          />
+        <div className="mt-3 flex items-start gap-2 rounded-[10px] border border-warning-border bg-warning-bg px-3.5 py-2.5 text-[12px] font-medium text-warning-text">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <div className="space-y-0.5">
-            {validation.warnings.map((warn) => (
-              <p key={warn}>{warn}</p>
+            {validation.warnings.map((warn, i) => (
+              <p key={`${i}-${warn}`}>{warn}</p>
             ))}
           </div>
         </div>

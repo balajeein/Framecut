@@ -1,13 +1,22 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from "react";
-import { AlertCircle, Clock, Film, Gauge, Lock, Upload } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import { AlertCircle, Upload } from "lucide-react";
 import { VIDEO_CONSTRAINTS } from "@/types/video";
 
 export interface VideoUploaderProps {
   onFileSelected: (file: File) => void;
   disabled?: boolean;
   errorMessages?: string[];
+  cardRef?: RefObject<HTMLDivElement | null>;
 }
 
 const ACCEPTED_INPUT = [
@@ -19,9 +28,21 @@ export function VideoUploader({
   onFileSelected,
   disabled = false,
   errorMessages = [],
+  cardRef,
 }: VideoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Guard against stuck drag-over highlight when dragging outside the window.
+  useEffect(() => {
+    const clearDrag = () => setIsDragging(false);
+    window.addEventListener("drop", clearDrag);
+    window.addEventListener("dragend", clearDrag);
+    return () => {
+      window.removeEventListener("drop", clearDrag);
+      window.removeEventListener("dragend", clearDrag);
+    };
+  }, []);
 
   const openFilePicker = () => {
     if (disabled) return;
@@ -30,9 +51,8 @@ export function VideoUploader({
 
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    // Reset input value so selecting the same file again still triggers onChange.
     event.target.value = "";
-    if (file) {
+    if (file && !disabled) {
       onFileSelected(file);
     }
   };
@@ -77,8 +97,9 @@ export function VideoUploader({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="anim-upload-return flex w-full flex-col gap-3">
       <div
+        ref={cardRef}
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-label="Upload a local video file"
@@ -90,11 +111,11 @@ export function VideoUploader({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={[
-          "group relative flex min-h-[380px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-[440px]",
+          "kb-card group flex min-h-[360px] w-full cursor-pointer flex-col items-center justify-center rounded-[22px] border-2 border-dashed px-6 py-12 text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand sm:min-h-[400px]",
           isDragging
-            ? "border-accent bg-accent-muted/30"
-            : "border-border-strong bg-surface hover:border-text-muted hover:bg-surface-elevated",
-          disabled ? "cursor-not-allowed opacity-60" : "",
+            ? "scale-[1.01] border-brand bg-brand-surface"
+            : "border-[#d6d6d6] hover:border-brand-border hover:bg-paper-card",
+          disabled ? "pointer-events-none opacity-60" : "",
         ].join(" ")}
       >
         <input
@@ -110,20 +131,26 @@ export function VideoUploader({
 
         <div
           className={[
-            "mb-5 flex h-12 w-12 items-center justify-center rounded-xl border transition-colors",
+            "mb-5 flex h-12 w-12 items-center justify-center rounded-[14px] border transition-colors duration-200",
             isDragging
-              ? "border-accent/60 bg-accent/15 text-accent"
-              : "border-border-subtle bg-surface-elevated text-text-secondary group-hover:border-border-strong group-hover:text-text-primary",
+              ? "border-brand-border bg-brand-surface text-brand"
+              : "kb-well border-hairline text-ink-secondary group-hover:border-brand-border group-hover:text-brand",
           ].join(" ")}
         >
           <Upload className="h-5 w-5" aria-hidden="true" />
         </div>
 
-        <h2 className="text-lg font-medium tracking-tight text-text-primary">
-          {isDragging ? "Drop video to load" : "Drop a video file here"}
-        </h2>
-        <p className="mt-1.5 max-w-md text-sm text-text-secondary">
-          Select a video from your device to preview, trim a segment, and prepare frame extraction.
+        <h1 className="font-display text-[30px] leading-[1.1] font-extrabold tracking-[-0.025em] text-ink sm:text-[36px]">
+          {isDragging ? (
+            "Drop your video here"
+          ) : (
+            <>
+              Let&apos;s get <span className="text-brand">started.</span>
+            </>
+          )}
+        </h1>
+        <p className="mt-2 max-w-sm text-[14px] font-medium text-ink-secondary">
+          Drop your video here or browse files
         </p>
 
         <button
@@ -133,48 +160,23 @@ export function VideoUploader({
             event.stopPropagation();
             openFilePicker();
           }}
-          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50"
+          className="kb-btn-accent mt-7 inline-flex h-10 items-center justify-center px-6 text-[13.5px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Film className="h-4 w-4" aria-hidden="true" />
-          Choose Video File
+          Upload Video
         </button>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
-          {VIDEO_CONSTRAINTS.SUPPORTED_EXTENSIONS.map((ext) => (
-            <span
-              key={ext}
-              className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium tracking-wide text-text-secondary uppercase"
-            >
-              {ext}
-            </span>
-          ))}
-        </div>
-
-        <div className="mt-6 grid w-full max-w-xl grid-cols-1 gap-2 border-t border-border-subtle pt-5 text-xs text-text-muted sm:grid-cols-3">
-          <div className="flex items-center justify-center gap-1.5">
-            <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Up to 5 min trim window</span>
-          </div>
-          <div className="flex items-center justify-center gap-1.5">
-            <Gauge className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Up to {VIDEO_CONSTRAINTS.MAX_FRAME_RATE} FPS supported</span>
-          </div>
-          <div className="flex items-center justify-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Processed locally only</span>
-          </div>
-        </div>
+        <p className="mt-6 font-mono text-[11.5px] text-ink-muted">MP4 · MOV · MKV · WebM</p>
       </div>
 
       {errorMessages.length > 0 && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300"
+          className="flex items-start gap-2.5 rounded-[12px] border border-error-border bg-error-bg px-4 py-3 text-[13px] font-medium text-error-text"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-0.5">
-            {errorMessages.map((msg) => (
-              <p key={msg}>{msg}</p>
+            {errorMessages.map((msg, index) => (
+              <p key={`${index}-${msg}`}>{msg}</p>
             ))}
           </div>
         </div>

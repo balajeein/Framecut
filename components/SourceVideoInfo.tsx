@@ -1,71 +1,86 @@
 "use client";
 
-import { CheckCircle2, Info, Loader2, ScanSearch } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { formatBitrate, formatFpsValue } from "@/engine/frame-sampler";
 import { formatDuration } from "@/lib/file-utils";
 import type { BrowserVideoInfo, VideoMetadata } from "@/types/video";
 
+export type ProbeStatus = "idle" | "probing" | "probed" | "partial" | "failed";
+
 export interface SourceVideoInfoProps {
   videoInfo: BrowserVideoInfo | null;
   probedMetadata: VideoMetadata | null;
-  isProbing: boolean;
+  probeStatus: ProbeStatus;
+  probeError?: string | null;
   isProcessing: boolean;
-  onAnalyzeVideo: () => void;
+  onRetryProbe: () => void;
 }
 
 export function SourceVideoInfo({
   videoInfo,
   probedMetadata,
-  isProbing,
+  probeStatus,
+  probeError,
   isProcessing,
-  onAnalyzeVideo,
+  onRetryProbe,
 }: SourceVideoInfoProps) {
   const width = probedMetadata?.width || videoInfo?.width || 0;
   const height = probedMetadata?.height || videoInfo?.height || 0;
   const duration = probedMetadata?.durationSeconds || videoInfo?.durationSeconds || 0;
 
-  const resolutionLabel = width > 0 && height > 0 ? `${width} × ${height}` : "Unknown";
-  const durationLabel = duration > 0 ? formatDuration(duration) : "Unknown";
+  const isProbing = probeStatus === "probing";
 
-  const nominalFpsLabel =
-    probedMetadata?.nominalFrameRate !== null && probedMetadata?.nominalFrameRate !== undefined
-      ? `${formatFpsValue(probedMetadata.nominalFrameRate)} FPS`
-      : "Unknown";
+  const valueOr = (formatted: string | null) => formatted ?? (isProbing ? "…" : "Unknown");
 
-  const averageFpsLabel =
-    probedMetadata?.averageFrameRate !== null && probedMetadata?.averageFrameRate !== undefined
-      ? `${formatFpsValue(probedMetadata.averageFrameRate)} FPS`
-      : "Unknown";
-
-  const totalFramesLabel =
-    probedMetadata?.frameCount !== null && probedMetadata?.frameCount !== undefined
-      ? probedMetadata.frameCount.toLocaleString("en-US")
-      : "Unknown";
-
-  const codecLabel = probedMetadata?.codec ? probedMetadata.codec.toUpperCase() : "Unknown";
-  const pixelFormatLabel = probedMetadata?.pixelFormat || "Unknown";
-  const bitrateLabel = formatBitrate(probedMetadata?.bitrateBps);
-
-  const frameRateModeLabel =
-    probedMetadata?.isVariableFrameRate === true
-      ? "Variable (VFR)"
-      : probedMetadata?.isVariableFrameRate === false
-        ? "Constant (CFR)"
-        : "Unknown";
-
-  const items: Array<{ label: string; value: string; highlight?: "vfr" | "cfr" }> = [
-    { label: "Resolution", value: resolutionLabel },
-    { label: "Duration", value: durationLabel },
-    { label: "Nominal FPS", value: nominalFpsLabel },
-    { label: "Average FPS", value: averageFpsLabel },
-    { label: "Total Frames", value: totalFramesLabel },
-    { label: "Video Codec", value: codecLabel },
-    { label: "Pixel Format", value: pixelFormatLabel },
-    { label: "Bitrate", value: bitrateLabel },
+  const items: Array<{ label: string; value: string; tone?: "vfr" | "cfr" }> = [
     {
-      label: "Frame Rate Mode",
-      value: frameRateModeLabel,
-      highlight:
+      label: "Resolution",
+      value: valueOr(width > 0 && height > 0 ? `${width} × ${height}` : null),
+    },
+    { label: "Duration", value: valueOr(duration > 0 ? formatDuration(duration) : null) },
+    {
+      label: "Nominal FPS",
+      value: valueOr(
+        probedMetadata?.nominalFrameRate !== null && probedMetadata?.nominalFrameRate !== undefined
+          ? `${formatFpsValue(probedMetadata.nominalFrameRate)}`
+          : null,
+      ),
+    },
+    {
+      label: "Average FPS",
+      value: valueOr(
+        probedMetadata?.averageFrameRate !== null && probedMetadata?.averageFrameRate !== undefined
+          ? `${formatFpsValue(probedMetadata.averageFrameRate)}`
+          : null,
+      ),
+    },
+    {
+      label: "Total frames",
+      value: valueOr(
+        probedMetadata?.frameCount !== null && probedMetadata?.frameCount !== undefined
+          ? probedMetadata.frameCount.toLocaleString("en-US")
+          : null,
+      ),
+    },
+    {
+      label: "Codec",
+      value: valueOr(probedMetadata?.codec ? probedMetadata.codec.toUpperCase() : null),
+    },
+    { label: "Pixel format", value: valueOr(probedMetadata?.pixelFormat ?? null) },
+    {
+      label: "Bitrate",
+      value: valueOr(probedMetadata?.bitrateBps ? formatBitrate(probedMetadata.bitrateBps) : null),
+    },
+    {
+      label: "Timing",
+      value: valueOr(
+        probedMetadata?.isVariableFrameRate === true
+          ? "Variable (VFR)"
+          : probedMetadata?.isVariableFrameRate === false
+            ? "Constant (CFR)"
+            : null,
+      ),
+      tone:
         probedMetadata?.isVariableFrameRate === true
           ? "vfr"
           : probedMetadata?.isVariableFrameRate === false
@@ -75,63 +90,58 @@ export function SourceVideoInfo({
   ];
 
   return (
-    <section
-      aria-label="Source video information"
-      className="overflow-hidden rounded-xl border border-border-subtle bg-surface"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <Info className="h-4 w-4 text-text-secondary" aria-hidden="true" />
-          <h2 className="text-sm font-medium text-text-primary">Source Video Information</h2>
-          {probedMetadata && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              Probed
+    <section aria-label="Source video information" className="mt-7 border-t border-hairline pt-5">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 className="text-[13.5px] font-semibold text-ink">Video Info</h2>
+
+        <div className="flex items-center gap-2 text-[12px]">
+          {probeStatus === "probing" && (
+            <span className="anim-pulse-subtle inline-flex items-center gap-1.5 font-medium text-ink-muted">
+              <Loader2 className="h-3 w-3 animate-spin text-brand" aria-hidden="true" />
+              Reading...
             </span>
           )}
+          {probeStatus === "probed" && (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-success-text">
+              <span className="h-2 w-2 rounded-full bg-led-green" aria-hidden="true" />
+              Ready
+            </span>
+          )}
+          {probeStatus === "partial" && (
+            <span className="font-medium text-warning-text">Some info missing</span>
+          )}
+          {probeStatus === "failed" && (
+            <>
+              <span className="font-medium text-error-text">Couldn&apos;t read video</span>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={onRetryProbe}
+                className="inline-flex items-center gap-1 font-semibold text-ink underline decoration-hairline-strong underline-offset-2 disabled:opacity-40"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                Try Again
+              </button>
+            </>
+          )}
         </div>
-
-        {!probedMetadata && (
-          <button
-            type="button"
-            disabled={isProbing || isProcessing}
-            onClick={onAnalyzeVideo}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border-strong bg-surface-elevated px-2.5 py-1 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {isProbing ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Analyzing...
-              </>
-            ) : (
-              <>
-                <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
-                Inspect with FFmpeg
-              </>
-            )}
-          </button>
-        )}
       </div>
 
-      <dl className="grid grid-cols-2 divide-y divide-border-subtle sm:grid-cols-3 lg:grid-cols-3">
+      {/* Editorial borderless 3-column metadata grid */}
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3">
         {items.map((item) => (
-          <div
-            key={item.label}
-            className="border-r border-border-subtle px-4 py-2.5 last:border-r-0"
-          >
-            <dt className="text-[10px] font-medium tracking-wide text-text-muted uppercase">
-              {item.label}
-            </dt>
+          <div key={item.label}>
+            <dt className="text-[11.5px] font-medium text-ink-muted">{item.label}</dt>
             <dd
               className={[
-                "mt-0.5 font-mono text-xs tabular-nums",
-                item.value === "Unknown"
-                  ? "text-text-muted"
-                  : item.highlight === "vfr"
-                    ? "text-amber-300"
-                    : item.highlight === "cfr"
-                      ? "text-emerald-300"
-                      : "text-text-primary",
+                "mt-0.5 font-mono text-[13px] font-medium tabular-nums",
+                item.value === "Unknown" || item.value === "…"
+                  ? "text-ink-muted"
+                  : item.tone === "vfr"
+                    ? "text-warning-text"
+                    : item.tone === "cfr"
+                      ? "text-success-text"
+                      : "text-ink",
               ].join(" ")}
             >
               {item.value}
@@ -140,11 +150,9 @@ export function SourceVideoInfo({
         ))}
       </dl>
 
-      {!probedMetadata && (
-        <p className="border-t border-border-subtle bg-canvas/40 px-4 py-2 text-[11px] text-text-muted">
-          Browser preview only exposes duration and dimensions. Click{" "}
-          <span className="text-text-secondary">Inspect with FFmpeg</span> (or start extraction) to
-          read codec, FPS, bitrate, and VFR details locally.
+      {probeStatus === "failed" && probeError && (
+        <p className="mt-3 rounded-[10px] border border-error-border bg-error-bg px-3.5 py-2 text-[12px] font-medium text-error-text">
+          {probeError}
         </p>
       )}
     </section>

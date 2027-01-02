@@ -6,5 +6,12 @@
     "plugins": []
   },
   "include": ["workers/**/*.ts", "types/**/*.ts", "engine/**/*.ts", "lib/**/*.ts"],
-  "exclude": ["node_modules", "lib/download.ts", "lib/extraction-pipeline.ts", "lib/ffmpeg.ts"]
+  "exclude": [
+    "node_modules",
+    "lib/download.ts",
+    "lib/image-inspect.ts",
+    "lib/extraction-pipeline.ts",
+    "lib/video-creation-pipeline.ts",
+    "lib/ffmpeg.ts"
+  ]
 }

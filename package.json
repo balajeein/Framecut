@@ -13,8 +13,8 @@
     "format:check": "prettier --check .",
     "setup:ffmpeg": "node scripts/copy-ffmpeg-assets.mjs",
     "postinstall": "node scripts/copy-ffmpeg-assets.mjs",
-    "test:unit": "node tests/engine.unit.test.mjs",
-    "test:integration": "node tests/ffmpeg.integration.test.mjs"
+    "test:unit": "node tests/engine.unit.test.mjs && node tests/image-sequence.unit.test.mjs",
+    "test:integration": "node tests/ffmpeg.integration.test.mjs && node tests/video-encoder.integration.test.mjs"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.13.0",
